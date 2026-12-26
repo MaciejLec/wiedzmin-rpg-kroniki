@@ -1,6 +1,46 @@
 import { PORTRAIT_STYLES, CUSTOM_STYLE_ID } from '../lib/portrait.js';
-import { el, toast, field, select, button, confirmBox, setContent } from '../ui/ui.js';
+import { el, toast, field, select, button, confirmBox, setContent, runTask } from '../ui/ui.js';
 import { sectionHead, card } from './shared.js';
+import { loadAiConfig, saveAiConfig, clearAiKey, listTextModels, DEFAULT_MODEL } from '../lib/gemini.js';
+
+function aiCard(ctx) {
+  const cfg = loadAiConfig();
+  const keyInput = el('input', { type: 'password', id: 'ai-key', autocomplete: 'off', spellcheck: false, placeholder: cfg.apiKey ? 'Klucz zapisany – wpisz nowy, aby zmienić' : 'Wklej klucz z Google AI Studio' });
+  const modelInput = el('input', { type: 'text', id: 'ai-model', value: cfg.model, placeholder: DEFAULT_MODEL, maxlength: 80 });
+  const status = el('p', { id: 'ai-status', className: 'hint' }, cfg.apiKey ? `Klucz zapisany w tej przeglądarce (…${cfg.apiKey.slice(-4)}).` : 'Brak klucza – funkcje AI są wyłączone.');
+  const models = el('p', { id: 'ai-models', className: 'hint' });
+
+  const save = () => {
+    const key = keyInput.value.trim();
+    const model = modelInput.value.trim() || DEFAULT_MODEL;
+    // Pusty klucz w polu oznacza „nie zmieniaj”.
+    saveAiConfig(key ? { apiKey: key, model } : { model });
+    toast('Ustawienia AI zapisane.', 'success');
+    ctx.rerender();
+  };
+
+  return card(el('h3', {}, 'Asystent AI (Google Gemini) – opcjonalny'),
+    el('p', {}, 'Gemini pomaga rozwinąć historię postaci, wzbogacić scenariusz, opisać potwora i wymyślić nazwy lokacji na mapie. Każda funkcja działa dopiero po kliknięciu i nie zmienia nic bez Twojej zgody.'),
+    el('div', { className: 'form-grid' },
+      field('Klucz API Gemini', keyInput, 'Klucz możesz uzyskać bezpłatnie w Google AI Studio. Jest zapisany tylko w tej przeglądarce – nie trafia do repozytorium ani do eksportu JSON.'),
+      field('Model', modelInput, `Domyślnie ${DEFAULT_MODEL}. Jeśli Google wycofa model, wybierz inny z listy po sprawdzeniu klucza.`)),
+    status,
+    el('div', { className: 'actions' },
+      button('Zapisz ustawienia AI', save, 'gold', { id: 'ai-save' }),
+      button('Sprawdź klucz i dostępne modele', async () => {
+        const key = keyInput.value.trim() || loadAiConfig().apiKey;
+        const list = await runTask('Sprawdzanie klucza', (report, signal) => listTextModels({ apiKey: key, signal }));
+        if (!list) return;
+        const flash = list.filter((m) => /flash|pro/.test(m));
+        models.textContent = `Dostępne modele tekstowe (${list.length}): ${flash.slice(0, 12).join(', ') || list.slice(0, 12).join(', ')}`;
+        toast('Klucz działa.', 'success');
+      }, 'ghost', { id: 'ai-check' }),
+      button('Usuń klucz', async () => {
+        if (await confirmBox('Usunąć klucz Gemini z tej przeglądarki?', { okLabel: 'Usuń klucz' })) { clearAiKey(); toast('Klucz usunięty.', 'success'); ctx.rerender(); }
+      }, 'danger', { id: 'ai-clear' })),
+    models,
+    el('p', { className: 'hint' }, 'Uwaga: po kliknięciu funkcji AI wybrany fragment (np. historia postaci lub opis scenariusza) zostaje wysłany do Google Gemini na Twój klucz. Nie wysyłamy danych osobowych ani całych projektów.'));
+}
 
 export function renderSettings(root, ctx) {
   const store = ctx.store;
@@ -24,7 +64,8 @@ export function renderSettings(root, ctx) {
   document.body.classList.toggle('reduce-motion', !!settings.reducedMotion);
 
   setContent(root,
-    sectionHead('Ustawienia', 'Preferencje zapisują się w tej przeglądarce. Aplikacja nie wysyła danych na zewnątrz i nie wymaga kont ani kluczy API.'),
+    sectionHead('Ustawienia', 'Preferencje zapisują się w tej przeglądarce. Aplikacja działa bez kont i bez kluczy API; klucz Gemini jest potrzebny tylko do opcjonalnych funkcji AI.'),
+    aiCard(ctx),
     card(el('h3', {}, 'Ilustracje i wydruk'),
       el('div', { className: 'form-grid' },
         field('Domyślny styl ilustracji postaci', styleSel, 'Dotyczy nowo generowanych postaci.'),
@@ -43,7 +84,7 @@ export function renderSettings(root, ctx) {
       }, 'danger', { id: 'reset-all' }))),
     card(el('h3', {}, 'Informacje o aplikacji'),
       el('ul', { className: 'plain' },
-        el('li', {}, 'Generatory działają bez zewnętrznych API i bez płatnych usług.'),
+        el('li', {}, 'Generatory działają bez zewnętrznych API. Funkcje AI są opcjonalne i wymagają Twojego klucza Gemini.'),
         el('li', {}, 'Ilustracje postaci i potworów są tworzone algorytmicznie w SVG (każda postać ma własny portret).'),
         el('li', {}, 'Eksport PDF działa przez okno druku przeglądarki – wybierz „Zapisz jako PDF”.'),
         el('li', {}, 'Numery stron w spisie treści i w stopce są przygotowane dla przeglądarek opartych na Chromium (Chrome, Edge); w Safari i Firefoksie stopka może być pominięta.'))),

@@ -1,3 +1,5 @@
+import { aiButton } from './ai.js';
+import { scenarioExpansionPrompt } from '../lib/ai-prompts.js';
 import {
   generateScenario, generateSimilarScenario, generateDifferentScenario, validateScenarioOptions,
   buildPreferenceProfile, mapOptionsForScenario, RATING_CATEGORIES,
@@ -102,6 +104,15 @@ function scenarioCard(s, ctx) {
     button('GENERUJ PODOBNY SCENARIUSZ', () => generateVariant(ctx, s, 'similar'), 'gold'),
     button('GENERUJ ZUPEŁNIE INNY SCENARIUSZ', () => generateVariant(ctx, s, 'different'), 'ghost'),
     button('Dodaj NPC do projektu', () => addNpcs(ctx, s), 'ghost'),
+    aiButton(ctx, 'Wzbogać scenariusz (AI)', () => scenarioExpansionPrompt(s), {
+      title: 'Wzbogacenie scenariusza', applyLabel: 'Dodaj do notatek projektu',
+      onApply: (text) => {
+        const old = ctx.project.notes ? `${ctx.project.notes}\n\n` : '';
+        ctx.store.setNotes(`${old}=== ${s.title} – wzbogacenie AI ===\n${text}`);
+        toast('Dodano do notatek projektu.', 'success');
+        ctx.rerender();
+      },
+    }),
     button('Mapa do scenariusza', () => makeMap(ctx, s), 'ghost'),
     button('Pobierz PDF', () => exportScenario(ctx, s), 'ghost'),
     button('Usuń', async () => {

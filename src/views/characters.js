@@ -5,6 +5,8 @@ import { characterCardsDocument } from '../lib/print.js';
 import { printHTML, readImageFile, nextFrame } from '../lib/browser-print.js';
 import { newSeed, createRng } from '../lib/rng.js';
 import { el, toast, field, select, button, confirmBox, emptyState, fmtDate, setContent } from '../ui/ui.js';
+import { aiButton } from './ai.js';
+import { characterBackstoryPrompt } from '../lib/ai-prompts.js';
 import { sectionHead, card, portraitNode, portraitSVG, downloadSVG } from './shared.js';
 
 const form = { count: 1, race: 'losowa', profession: 'losowa', experience: 'poczatkujacy', alignment: 'losowy', style: 'szkic', customStyle: '' };
@@ -106,6 +108,10 @@ function characterCard(c, ctx) {
     button('Wgraj własny portret', () => fileInput.click(), 'ghost'),
     fileInput,
     c.portraitCustom ? button('Przywróć ilustrację generowaną', () => { ctx.store.patch('characters', c.id, { portraitCustom: null }); ctx.rerender(); }, 'ghost') : null,
+    aiButton(ctx, 'Rozwiń historię (AI)', () => characterBackstoryPrompt(c), {
+      title: 'Rozwinięta historia postaci', applyLabel: 'Zastąp historię',
+      onApply: (text) => { ctx.store.patch('characters', c.id, { backstory: text }); toast('Historia zapisana.', 'success'); ctx.rerender(); },
+    }),
     button('Pobierz PNG', () => downloadSVG(svgNow(), `portret-${c.name.full}`, 3)),
     button('Karta PDF (jedna strona)', () => exportCards([c], ctx, 'jedna')),
     button('Karta PDF (rozbudowana)', () => exportCards([c], ctx, 'rozbudowana')),

@@ -1,5 +1,7 @@
-import { MAP_TYPES, MAP_SIZES, MAP_STYLES, MARKER_ICONS, generateMap, renderMapSVG, addMarker, removeMarker } from '../lib/maps.js';
+import { MAP_TYPES, MAP_SIZES, MAP_STYLES, MARKER_ICONS, generateMap, renderMapSVG, addMarker, removeMarker, renameLocations } from '../lib/maps.js';
 import { mapDocument } from '../lib/print.js';
+import { aiButton } from './ai.js';
+import { locationNamesPrompt, parseNameList } from '../lib/ai-prompts.js';
 import { printHTML, nextFrame } from '../lib/browser-print.js';
 import { newSeed } from '../lib/rng.js';
 import { el, toast, runTask, field, select, button, confirmBox, emptyState, modal, setContent, fmtDate } from '../ui/ui.js';
@@ -118,6 +120,10 @@ function mapEditor(map, ctx) {
       markBtn,
       button('Pobierz PDF', () => printHTML(mapDocument(map, renderMapSVG(map), { color: ctx.store.get().settings.printColor !== false })).catch((e) => e.name !== 'AbortError' && toast(e.message, 'error')), 'gold'),
       button('Pobierz PNG', () => downloadSVG(renderMapSVG(map), map.title, 2, style.paper), 'ghost'),
+      map.locations.length ? aiButton(ctx, 'Wymyśl nazwy lokacji (AI)', () => locationNamesPrompt(map, map.locations.length), {
+        title: 'Nazwy lokacji', applyLabel: 'Zastosuj nazwy',
+        onApply: (text) => { ctx.store.patch('maps', map.id, renameLocations(map, parseNameList(text, map.locations.length))); toast('Nazwy zapisane.', 'success'); ctx.rerender(); },
+      }) : null,
       button('Usuń mapę', async () => {
         if (await confirmBox(`Usunąć mapę „${map.title}”?`)) { ctx.store.remove('maps', map.id); selectedId = null; toast('Mapa usunięta.', 'success'); ctx.rerender(); }
       }, 'danger')),

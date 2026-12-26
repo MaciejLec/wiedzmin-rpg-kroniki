@@ -5,6 +5,8 @@ import { printHTML, nextFrame } from '../lib/browser-print.js';
 import { newSeed } from '../lib/rng.js';
 import { el, toast, field, select, button, confirmBox, emptyState, setContent } from '../ui/ui.js';
 import { sectionHead, card, downloadSVG } from './shared.js';
+import { aiButton } from './ai.js';
+import { monsterDescriptionPrompt } from '../lib/ai-prompts.js';
 
 const genForm = { base: 'losowy', mod: 'losowy' };
 const customForm = { name: '', danger: '3', habitat: '', behaviour: '', tactic: '', attacks: '', weaknesses: '', resistances: '', rewards: '', description: '', form: 'quadruped' };
@@ -32,6 +34,10 @@ function monsterCard(m, ctx) {
       el('p', {}, el('b', {}, 'Nagrody: '), `${m.rewards.korony} koron, ${m.rewards.doswiadczenie} PD`, m.rewards.skladniki?.length ? `, ${m.rewards.skladniki.join(', ')}` : '')),
     el('div', { className: 'actions' },
       button('Pobierz ilustrację PNG', () => downloadSVG(svg, m.name, 3, '#14100d')),
+      m.id && ctx.data('monsters').some((x) => x.id === m.id) ? aiButton(ctx, 'Opisz potwora (AI)', () => monsterDescriptionPrompt(m), {
+        title: 'Opis potwora', applyLabel: 'Zastąp opis',
+        onApply: (text) => { ctx.store.patch('monsters', m.id, { description: text }); toast('Opis zapisany.', 'success'); ctx.rerender(); },
+      }) : null,
       button('Wydruk karty (PDF)', () => exportMonster(m, ctx), 'ghost'),
       button('Usuń', async () => {
         if (await confirmBox(`Usunąć potwora „${m.name}” z projektu?`)) { ctx.store.remove('monsters', m.id); toast('Potwór usunięty.', 'success'); ctx.rerender(); }
