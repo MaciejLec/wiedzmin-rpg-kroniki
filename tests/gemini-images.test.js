@@ -18,7 +18,7 @@ test('extractImage zwraca data URL z pierwszej części z obrazem', () => {
 test('generateImage w trybie pośrednika prosi o obraz i nie wysyła klucza', async () => {
   let seen;
   const fetchImpl = async (url, init) => { seen = { url, init }; return jsonResponse(200, imageReply); };
-  const out = await generateImage({ prompt: 'mapa', fetchImpl, proxyUrl: 'https://proxy.example' });
+  const out = await generateImage({ prompt: 'mapa', fetchImpl, proxyUrl: 'https://proxy.example', provider: 'gemini' });
   assert.equal(out, `data:image/png;base64,${PNG_B64}`);
   assert.equal(seen.url, 'https://proxy.example/api/gemini');
   const body = JSON.parse(seen.init.body);
@@ -29,14 +29,14 @@ test('generateImage w trybie pośrednika prosi o obraz i nie wysyła klucza', as
 
 test('generateImage w trybie bezpośrednim ustawia modalności TEXT i IMAGE', async () => {
   let seen;
-  await generateImage({ prompt: 'x', apiKey: 'K', proxyUrl: '', fetchImpl: async (url, init) => { seen = { url, init }; return jsonResponse(200, imageReply); } });
+  await generateImage({ prompt: 'x', apiKey: 'K', proxyUrl: '', provider: 'gemini', fetchImpl: async (url, init) => { seen = { url, init }; return jsonResponse(200, imageReply); } });
   assert.deepEqual(JSON.parse(seen.init.body).generationConfig.responseModalities, ['TEXT', 'IMAGE']);
   assert.equal(seen.init.headers['x-goog-api-key'], 'K');
 });
 
 test('limit 429 przy obrazach tłumaczy, że potrzebny jest płatny plan', async () => {
   await assert.rejects(
-    generateImage({ prompt: 'x', proxyUrl: 'https://proxy.example', fetchImpl: async () => jsonResponse(429, { error: { message: 'quota' } }) }),
+    generateImage({ prompt: 'x', proxyUrl: 'https://proxy.example', provider: 'gemini', fetchImpl: async () => jsonResponse(429, { error: { message: 'quota' } }) }),
     (e) => e instanceof AiError && e.code === 'quota' && /płatnego planu/.test(e.message),
   );
 });

@@ -235,6 +235,9 @@ try {
     const headers = route.request().headers();
     if (headers['x-goog-api-key']) sentKey = true;
     const body = route.request().postData() || '';
+    if (route.request().url().endsWith('/api/image')) {
+      return route.fulfill({ json: { image: `data:image/png;base64,${TINY_PNG}` } });
+    }
     if (route.request().url().endsWith('/api/gemini') && body.includes('"image":true')) {
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: TINY_PNG } }] } }] } });
     }

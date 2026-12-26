@@ -3,6 +3,7 @@
 // Endpointy:
 //   POST /api/gemini  – { model, system, prompt, maxTokens, temperature } -> odpowiedź Gemini
 //   GET  /api/models  – lista modeli tekstowych (do sprawdzenia, że serwer działa)
+//   POST /api/image   – { prompt } -> { image: data URL } przez Workers AI (FLUX.1 schnell)
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -11,6 +12,8 @@ const MAX_BODY = 20000;      // bajtów w żądaniu
 const MAX_PROMPT = 8000;     // znaków
 const MAX_SYSTEM = 2000;     // znaków
 const MAX_TOKENS = 1500;     // limit odpowiedzi – chroni przed nadużyciem limitu
+const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+const MAX_IMAGE_PROMPT = 2000;
 
 export function validate(body) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'Nieprawidłowe żądanie.' };
@@ -79,6 +82,25 @@ export async function handle(request, env, fetchImpl = fetch) {
         body: JSON.stringify(payload),
       });
       return passthrough(upstream, cors);
+    }
+    if (request.method === 'POST' && url.pathname === '/api/image') {
+      const text = await request.text();
+      if (text.length > MAX_BODY) return json({ error: { message: 'Żądanie jest za duże.' } }, 413, cors);
+      let body;
+      try { body = JSON.parse(text); } catch { return json({ error: { message: 'Nieprawidłowy JSON.' } }, 400, cors); }
+      const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
+      if (!prompt) return json({ error: { message: 'Pusty opis obrazu.' } }, 400, cors);
+      if (prompt.length > MAX_IMAGE_PROMPT) return json({ error: { message: 'Opis obrazu jest za długi.' } }, 400, cors);
+      if (!env.AI) return json({ error: { message: 'Serwer nie ma powiązanego Workers AI.' } }, 500, cors);
+      try {
+        const result = await env.AI.run(IMAGE_MODEL, { prompt, steps: 4 });
+        if (!result?.image) return json({ error: { message: 'Model nie zwrócił obrazu.' } }, 502, cors);
+        return json({ image: `data:image/jpeg;base64,${result.image}` }, 200, cors);
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const quota = /neuron|quota|limit|capacity/i.test(msg);
+        return json({ error: { message: quota ? 'Dzienny darmowy limit Workers AI został wyczerpany. Spróbuj jutro albo wybierz Gemini w Ustawieniach.' : 'Workers AI nie wygenerował obrazu. Spróbuj ponownie.' } }, quota ? 429 : 502, cors);
+      }
     }
     return json({ error: { message: 'Nie znaleziono.' } }, 404, cors);
   } catch {

@@ -67,7 +67,7 @@ export function aiImageButton(ctx, label, request, { title, applyLabel = 'Zastos
     const cfg = loadAiConfig();
     const image = await runTask(title || label, async (report, signal) => {
       report(0, 1, 'Gemini rysuje… to może potrwać kilkanaście sekund.');
-      const raw = await generateImage({ apiKey: cfg.apiKey, signal, ...request() });
+      const raw = await generateImage({ apiKey: cfg.apiKey, provider: cfg.imageProvider, signal, ...request() });
       report(1, 1, 'Przygotowanie podglądu…');
       return compressDataUrl(raw, maxSide);
     });

@@ -82,9 +82,9 @@ test('tryb pośrednika: klucz nie jest potrzebny, a zapytanie idzie do Workera',
 
 test('konfiguracja AI trzyma klucz osobno i nie używa klucza projektów', () => {
   const storage = memoryStorage();
-  assert.deepEqual(loadAiConfig(storage), { apiKey: '', model: DEFAULT_MODEL });
+  assert.deepEqual(loadAiConfig(storage), { apiKey: '', model: DEFAULT_MODEL, imageProvider: 'cloudflare' });
   saveAiConfig({ apiKey: '  abc  ', model: 'gemini-x' }, storage);
-  assert.deepEqual(loadAiConfig(storage), { apiKey: 'abc', model: 'gemini-x' });
+  assert.deepEqual(loadAiConfig(storage), { apiKey: 'abc', model: 'gemini-x', imageProvider: 'cloudflare' });
   assert.ok(storage.raw.has(AI_STORAGE_KEY));
   assert.ok(![...storage.raw.keys()].some((k) => k === 'wiedzmin-rpg-kroniki:v1'), 'nie zapisuje do stanu projektów');
   saveAiConfig({ model: 'gemini-y' }, storage);

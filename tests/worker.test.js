@@ -88,3 +88,23 @@ test('tryb obrazu prosi Gemini o modalność IMAGE i nie ustawia limitu tekstu',
   assert.deepEqual(payload.generationConfig.responseModalities, ['TEXT', 'IMAGE']);
   assert.equal(payload.generationConfig.maxOutputTokens, undefined);
 });
+
+test('obraz przez Workers AI: zwraca data URL i nie zdradza klucza', async () => {
+  const calls = [];
+  const env = { ...ENV, AI: { run: async (model, input) => { calls.push({ model, input }); return { image: 'QUJD' }; } } };
+  const res = await handle(req('/api/image', { body: { prompt: 'mapa' } }), env);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { image: 'data:image/jpeg;base64,QUJD' });
+  assert.equal(calls[0].model, '@cf/black-forest-labs/flux-1-schnell');
+  assert.equal(calls[0].input.prompt, 'mapa');
+});
+
+test('obraz: walidacja, obcy adres, brak powiązania AI i wyczerpany limit', async () => {
+  const env = { ...ENV, AI: { run: async () => ({ image: 'QUJD' }) } };
+  assert.equal((await handle(req('/api/image', { body: { prompt: '  ' } }), env)).status, 400);
+  assert.equal((await handle(req('/api/image', { body: { prompt: 'x'.repeat(2001) } }), env)).status, 400);
+  assert.equal((await handle(req('/api/image', { origin: 'https://evil.example', body: { prompt: 'x' } }), env)).status, 403);
+  assert.equal((await handle(req('/api/image', { body: { prompt: 'x' } }), ENV)).status, 500);
+  const limited = { ...ENV, AI: { run: async () => { throw new Error('You have exceeded your daily neuron quota'); } } };
+  assert.equal((await handle(req('/api/image', { body: { prompt: 'x' } }), limited)).status, 429);
+});

@@ -35,7 +35,8 @@ Zasady:
 - Zapytanie wysyłane jest dopiero po kliknięciu. Wysyłany jest tylko fragment potrzebny do danej funkcji, nie cały projekt.
 - Wynik zawsze pokazujemy w oknie: można go zastosować, skopiować albo zamknąć.
 - Pośrednik przyjmuje zapytania tylko z dozwolonych stron (`ALLOWED_ORIGINS` w `worker/wrangler.toml`), ogranicza rozmiar żądania i długość odpowiedzi. Akceptuje tylko modele `gemini-*`.
-- Domyślny model: `gemini-3.5-flash-lite`. Model można zmienić w Ustawieniach; „Sprawdź dostępne modele” pokazuje listę z serwera.
+- Ilustracje (portrety, mapy) mają dwóch dostawców do wyboru w Ustawieniach: **Cloudflare Workers AI** (FLUX.1 schnell, darmowy dzienny limit, domyślny) albo **Gemini** (wymaga płatnego planu w Google AI Studio).
+- Domyślny model tekstowy: `gemini-3.5-flash-lite`. Model można zmienić w Ustawieniach; „Sprawdź dostępne modele” pokazuje listę z serwera.
 - Limity i koszty zależą od konta Google (darmowy limit w AI Studio). Błędy (limit 429, awaria, brak połączenia) są pokazywane po polsku.
 
 ### Wdrożenie pośrednika
@@ -44,6 +45,7 @@ Zasady:
 cd worker
 npx wrangler login                      # raz, w przeglądarce
 npx wrangler secret put GEMINI_API_KEY  # klucz wpisujesz w terminalu, nie zapisuje się w pliku
+# Workers AI (obrazy Cloudflare) jest powiązane w wrangler.toml – nie wymaga klucza
 npx wrangler deploy
 ```
 

@@ -1,7 +1,7 @@
 import { PORTRAIT_STYLES, CUSTOM_STYLE_ID } from '../lib/portrait.js';
 import { el, toast, field, select, button, confirmBox, setContent, runTask } from '../ui/ui.js';
 import { sectionHead, card } from './shared.js';
-import { loadAiConfig, saveAiConfig, clearAiKey, listTextModels, usingProxy, DEFAULT_MODEL } from '../lib/gemini.js';
+import { loadAiConfig, saveAiConfig, clearAiKey, listTextModels, usingProxy, DEFAULT_MODEL, IMAGE_PROVIDERS } from '../lib/gemini.js';
 
 function aiCard(ctx) {
   const proxy = usingProxy();
@@ -22,7 +22,13 @@ function aiCard(ctx) {
     ctx.rerender();
   };
 
-  const fields = [field('Model', modelInput, `Domyślnie ${DEFAULT_MODEL}. Jeśli Google wycofa model, wybierz inny z listy po sprawdzeniu.`)];
+  const imageSel = select(IMAGE_PROVIDERS.map((p) => ({ value: p.id, label: p.label })), cfg.imageProvider, {
+    id: 'ai-image-provider', onchange: (e) => { saveAiConfig({ imageProvider: e.target.value }); toast('Dostawca obrazów zapisany.', 'success'); },
+  });
+  const fields = [
+    field('Model tekstowy', modelInput, `Domyślnie ${DEFAULT_MODEL}. Jeśli Google wycofa model, wybierz inny z listy po sprawdzeniu.`),
+    field('Dostawca ilustracji', imageSel, 'Cloudflare działa na darmowym dziennym limicie. Gemini wymaga płatnego planu w Google AI Studio.'),
+  ];
   if (keyInput) fields.unshift(field('Klucz API Gemini', keyInput, 'Klucz możesz uzyskać bezpłatnie w Google AI Studio. Jest zapisany tylko w tej przeglądarce – nie trafia do repozytorium ani do eksportu JSON.'));
 
   const actions = [
@@ -46,7 +52,7 @@ function aiCard(ctx) {
     status,
     el('div', { className: 'actions' }, ...actions),
     models,
-    el('p', { className: 'hint' }, 'Ilustracje AI (portrety i mapy) wymagają włączonego płatnego planu w Google AI Studio – darmowy limit dla modeli obrazów wynosi zero. Teksty działają na darmowym limicie. '),
+    el('p', { className: 'hint' }, 'Ilustracje Gemini wymagają płatnego planu w Google AI Studio (darmowy limit dla modeli obrazów wynosi zero). Ilustracje Cloudflare korzystają z darmowego dziennego limitu Workers AI.'),
     el('p', { className: 'hint' }, 'Uwaga: po kliknięciu funkcji AI wybrany fragment (np. historia postaci lub opis scenariusza) zostaje wysłany do Google Gemini. Nie wysyłamy danych osobowych ani całych projektów.'));
 }
 

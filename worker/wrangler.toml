@@ -4,6 +4,10 @@ name = "wiedzmin-ai-proxy"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# Workers AI (darmowy dzienny limit neuronów) – obrazy przez FLUX.1 schnell.
+[ai]
+binding = "AI"
+
 [vars]
 # Strony, które mogą korzystać z pośrednika (CORS). Dodaj tu adres, jeśli zmienisz hosting.
 ALLOWED_ORIGINS = "https://maciejlec.github.io,http://127.0.0.1:4173,http://localhost:5173"

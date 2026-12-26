@@ -30,15 +30,23 @@ export function loadAiConfig(storage = globalThis.localStorage) {
   try {
     const raw = storage?.getItem(AI_STORAGE_KEY);
     const data = raw ? JSON.parse(raw) : {};
-    return { apiKey: typeof data.apiKey === 'string' ? data.apiKey : '', model: typeof data.model === 'string' && data.model ? data.model : DEFAULT_MODEL };
+    return {
+      apiKey: typeof data.apiKey === 'string' ? data.apiKey : '',
+      model: typeof data.model === 'string' && data.model ? data.model : DEFAULT_MODEL,
+      imageProvider: IMAGE_PROVIDERS.some((p) => p.id === data.imageProvider) ? data.imageProvider : DEFAULT_IMAGE_PROVIDER,
+    };
   } catch {
-    return { apiKey: '', model: DEFAULT_MODEL };
+    return { apiKey: '', model: DEFAULT_MODEL, imageProvider: DEFAULT_IMAGE_PROVIDER };
   }
 }
 
 export function saveAiConfig(config, storage = globalThis.localStorage) {
   const current = loadAiConfig(storage);
-  const next = { apiKey: (config.apiKey ?? current.apiKey).trim(), model: (config.model ?? current.model).trim() || DEFAULT_MODEL };
+  const next = {
+    apiKey: (config.apiKey ?? current.apiKey).trim(),
+    model: (config.model ?? current.model).trim() || DEFAULT_MODEL,
+    imageProvider: IMAGE_PROVIDERS.some((p) => p.id === config.imageProvider) ? config.imageProvider : current.imageProvider,
+  };
   storage.setItem(AI_STORAGE_KEY, JSON.stringify(next));
   return next;
 }
@@ -132,6 +140,13 @@ export async function listTextModels({ apiKey, signal, fetchImpl = globalThis.fe
 /** Modele generujące obrazy (domyślny; można zmienić w Ustawieniach). */
 export const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-image';
 
+/** Dostawcy obrazów: Cloudflare (darmowy dzienny limit przez pośrednik) albo Gemini (wymaga płatności). */
+export const IMAGE_PROVIDERS = [
+  { id: 'cloudflare', label: 'Cloudflare Workers AI (FLUX, darmowy dzienny limit)' },
+  { id: 'gemini', label: 'Google Gemini (wymaga płatnego planu)' },
+];
+export const DEFAULT_IMAGE_PROVIDER = 'cloudflare';
+
 /** Wyciąga obraz (data URL) z odpowiedzi generateContent. */
 export function extractImage(data) {
   const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -145,7 +160,21 @@ export function extractImage(data) {
  * Generuje obraz. Wymaga włączonego płatnego planu w Google AI Studio – darmowy limit dla modeli obrazów wynosi zero.
  * @returns data URL obrazu (PNG/JPEG)
  */
-export async function generateImage({ prompt, model = DEFAULT_IMAGE_MODEL, signal, fetchImpl = globalThis.fetch, proxyUrl = AI_PROXY_URL, apiKey = '' }) {
+export async function generateImage({ prompt, model = DEFAULT_IMAGE_MODEL, signal, fetchImpl = globalThis.fetch, proxyUrl = AI_PROXY_URL, apiKey = '', provider = DEFAULT_IMAGE_PROVIDER }) {
+  if (provider === 'cloudflare') {
+    if (!usingProxy(proxyUrl)) throw new AiError('Obrazy Cloudflare wymagają pośrednika (adres AI_PROXY_URL).', 'no-proxy');
+    const response = await send(fetchImpl, `${proxyUrl}/api/image`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }), signal,
+    });
+    if (!response.ok) {
+      let detail = '';
+      try { detail = (await response.json())?.error?.message || ''; } catch { /* brak treści */ }
+      throw new AiError(detail || `Nie udało się wygenerować obrazu (${response.status}).`, response.status === 429 ? 'quota' : 'image');
+    }
+    const data = await response.json();
+    if (!data?.image) throw new AiError('Model nie zwrócił obrazu.', 'empty');
+    return data.image;
+  }
   if (!usingProxy(proxyUrl) && !apiKey) throw new AiError('Brak klucza API. Dodaj go w Ustawieniach.', 'no-key');
   let response;
   if (usingProxy(proxyUrl)) {
