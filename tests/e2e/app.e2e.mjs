@@ -222,45 +222,37 @@ try {
   check('anulowanie – okno postępu znika', (await p2.locator('.progress-overlay').count()) === 0);
   await c2.close();
 
-  // 19. AI (Gemini): bez klucza – przycisk prowadzi do Ustawień i niczego nie wysyła
+  // 19. AI przez pośrednika (Cloudflare Worker): bez klucza w przeglądarce, odpowiedź zamockowana
   const { page: ai, ctx: ac } = await newPage();
-  let geminiCalls = 0;
-  await ai.route('**/generativelanguage.googleapis.com/**', (route) => {
-    geminiCalls += 1;
+  let proxyCalls = 0;
+  let sentKey = false;
+  await ai.route('**/wiedzmin-ai-proxy.mleciejewski.workers.dev/**', (route) => {
+    proxyCalls += 1;
     const headers = route.request().headers();
+    if (headers['x-goog-api-key']) sentKey = true;
     const body = route.request().postData() || '';
-    if (route.request().url().includes(':generateContent') && headers['x-goog-api-key'] === 'TEST-KLUCZ-1234' && body.includes('historii')) {
+    if (route.request().url().endsWith('/api/gemini') && body.includes('historii')) {
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: 'Nowa, rozwinięta historia testowa.' }] } }] } });
     }
-    return route.fulfill({ status: 401, json: { error: { message: 'bad key' } } });
+    return route.fulfill({ status: 500, json: { error: { message: 'unexpected' } } });
   });
+  await ai.goto(`${BASE}#/ustawienia`);
+  check('AI: w trybie pośrednika nie ma pola na klucz w przeglądarce', (await ai.locator('#ai-key').count()) === 0);
   await ai.goto(`${BASE}#/postacie`);
   await ai.locator('#count').fill('1');
   await ai.locator('#generate-characters').click();
   await ai.waitForSelector('#character-list .card', { timeout: 15000 });
   await ai.getByRole('button', { name: 'Rozwiń historię (AI)' }).click();
-  await ai.waitForTimeout(400);
-  check('AI bez klucza: przycisk prowadzi do Ustawień', ai.url().includes('#/ustawienia') && geminiCalls === 0, ai.url());
-
-  // 20. AI z kluczem – rozwinięcie historii i zastąpienie (zamockowana odpowiedź Gemini)
-  await ai.locator('#ai-key').fill('TEST-KLUCZ-1234');
-  await ai.locator('#ai-save').click();
-  await ai.waitForTimeout(300);
-  const keyHidden = (await ai.locator('#ai-status').textContent()).includes('1234');
-  check('AI: klucz zapisany, widoczne są tylko ostatnie 4 znaki', keyHidden);
-  await ai.goto(`${BASE}#/postacie`);
-  await ai.waitForSelector('#character-list .card', { timeout: 15000 });
-  await ai.getByRole('button', { name: 'Rozwiń historię (AI)' }).click();
   await ai.waitForSelector('.modal .ai-output', { timeout: 10000 });
   const aiText = await ai.locator('.modal .ai-output').textContent();
-  check('AI: wynik Gemini pokazany w oknie', aiText.includes('Nowa, rozwinięta historia testowa.'));
+  check('AI: wynik z pośrednika pokazany w oknie', aiText.includes('Nowa, rozwinięta historia testowa.') && proxyCalls === 1);
+  check('AI: przeglądarka nie wysyła klucza Gemini', !sentKey);
   await ai.getByRole('button', { name: 'Zastąp historię' }).click();
   await ai.waitForTimeout(400);
   await ai.getByRole('button', { name: 'Pokaż szczegóły' }).first().click();
   const storedBackstory = await ai.locator('#character-list .details').first().textContent();
   check('AI: historia postaci zastąpiona wynikiem', storedBackstory.includes('Nowa, rozwinięta historia testowa.'));
-  check('AI: klucz nie trafia do danych projektu', !(await ai.evaluate(() => localStorage.getItem('wiedzmin-rpg-kroniki:v1') || '')).includes('TEST-KLUCZ'));
-  // 21. Ekwipunek: własny przedmiot dodany formularzem, każdy wygenerowany ma własną ikonę
+  // 20. Ekwipunek: własny przedmiot dodany formularzem, każdy wygenerowany ma własną ikonę
   await ai.goto(`${BASE}#/ekwipunek`);
   await ai.locator('#own-name').fill('Ostrze Testowe');
   await ai.locator('#own-category').selectOption('miecz');

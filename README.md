@@ -23,19 +23,33 @@ Działa w przeglądarce, bez instalacji, bez kont i bez płatnych API.
 
 ## Asystent AI (Google Gemini) – opcjonalny
 
-Aplikacja nadal działa bez AI. Po dodaniu klucza z [Google AI Studio](https://aistudio.google.com/apikey) (w Ustawieniach) pojawiają się przyciski:
+Funkcje AI łączą się z Google Gemini przez własny pośrednik na Cloudflare Workers (`worker/`). Klucz API leży w sekrecie Workera, więc nie jest w kodzie, w repozytorium ani w przeglądarce. Użytkownik nie musi nic konfigurować.
 
+Przyciski AI:
 - **Postacie:** „Rozwiń historię (AI)” – zastępuje historię postaci.
 - **Scenariusze:** „Wzbogać scenariusz (AI)” – wstęp, zwroty akcji i głosy NPC trafiają do notatek projektu.
 - **Bestiariusz:** „Opisz potwora (AI)” – dla potworów z projektu.
 - **Mapy:** „Wymyśl nazwy lokacji (AI)” – nazwy wstawiane do lokacji.
 
 Zasady:
-- Klucz zapisuje się wyłącznie w localStorage tej przeglądarki (osobny klucz, poza danymi projektów, więc nie trafia do eksportu JSON). Nie ma go w kodzie ani w repozytorium.
-- Zapytanie wysyłane jest dopiero po kliknięciu. Wysyłany jest tylko fragment potrzebny do danej funkcji (np. dane postaci), nie cały projekt.
+- Zapytanie wysyłane jest dopiero po kliknięciu. Wysyłany jest tylko fragment potrzebny do danej funkcji, nie cały projekt.
 - Wynik zawsze pokazujemy w oknie: można go zastosować, skopiować albo zamknąć.
-- Model domyślny: `gemini-2.5-flash` (można zmienić; „Sprawdź klucz” pokazuje dostępne modele).
-- Limity i koszty zależą od konta Google (darmowy limit w AI Studio). Błędy (zły klucz, limit 429, brak połączenia) są pokazywane po polsku.
+- Pośrednik przyjmuje zapytania tylko z dozwolonych stron (`ALLOWED_ORIGINS` w `worker/wrangler.toml`), ogranicza rozmiar żądania i długość odpowiedzi. Akceptuje tylko modele `gemini-*`.
+- Domyślny model: `gemini-3.5-flash-lite`. Model można zmienić w Ustawieniach; „Sprawdź dostępne modele” pokazuje listę z serwera.
+- Limity i koszty zależą od konta Google (darmowy limit w AI Studio). Błędy (limit 429, awaria, brak połączenia) są pokazywane po polsku.
+
+### Wdrożenie pośrednika
+
+```bash
+cd worker
+npx wrangler login                      # raz, w przeglądarce
+npx wrangler secret put GEMINI_API_KEY  # klucz wpisujesz w terminalu, nie zapisuje się w pliku
+npx wrangler deploy
+```
+
+Adres pośrednika jest stałą `AI_PROXY_URL` w `src/lib/gemini.js`. Po zmianie nazwy Workera zaktualizuj ją i przebuduj stronę.
+
+**Ograniczenie:** strona nie uwierzytelnia użytkownika. Ktoś, kto poza przeglądarką wyśle żądanie z podrobionym nagłówkiem `Origin`, może zużyć limit Gemini. Dla pełnej ochrony trzeba dodać limit zapytań na IP (np. Rate Limiting Cloudflare) albo logowanie.
 
 ## Uruchomienie lokalnie
 
@@ -67,7 +81,7 @@ Wdrożenie rusza tylko po przejściu wszystkich testów. W repozytorium nie ma �
 - **Ilustracje algorytmiczne w SVG, bez API.** Portret składa się z parametrów postaci (rasa, profesja, kolor oczu, włosy, blizny, akcent kolorystyczny) i filtrów stylu. Każda postać ma inny seed portretu. Nie ma obrazów zastępczych ani wspólnej grafiki.
 - **„Styl własny” działa na słowach kluczowych**, nie na modelu AI: opis jest analizowany pod kątem stylu bazowego (np. „akwarela”, „mroczny”) i koloru (np. „zielony”). To świadome ograniczenie – generowanie obrazu z opisu wymagałoby płatnego API.
 - **Generator scenariuszy z tabel i szablonów.** Haczyk, konflikt, zwrot akcji, wydarzenia, NPC i dylematy są składane z tabel; losowanie jest deterministyczne. Wariant „podobny” zachowuje klimat, region, długość i poziom trudności, a zmiany wynikające z ocen (gwiazdki, kategorie, komentarz) są podane w „Uwzględnionych ocenach”. Wariant „zupełnie inny” ignoruje oceny i zmienia typ, nastrój i region. Haczyk i zwrot są wybierane tak, by nie powtórzyć poprzedniego.
-- **AI jest opcjonalne i wywoływane z przeglądarki.** Strona na GitHub Pages nie ma serwera, więc klucz trafia do przeglądarki użytkownika. Dlatego każdy użytkownik podaje własny klucz, a aplikacja nie zawiera żadnego.
+- **Klucz AI tylko po stronie serwera.** Strona na GitHub Pages nie ma backendu, więc zapytania AI przechodzą przez pośrednika Cloudflare Worker; klucz jest jego sekretem, a przeglądarka go nie widzi.
 - **Zapis w localStorage** (klucz `wiedzmin-rpg-kroniki:v1`). Każda zmiana zapisuje się od razu. Błąd zapisu (brak miejsca) jest pokazywany użytkownikowi, a nie ukrywany. Uszkodzone dane nie blokują startu aplikacji.
 - **PDF przez okno druku przeglądarki** (ukryty `iframe` + `print()`), a nie przez bibliotekę PDF. Dzięki temu polskie znaki są poprawne, nie trzeba ładować fontów, a wydruk działa na każdej drukarce. Użytkownik wybiera „Zapisz jako PDF”.
 - **Spis treści z numerami stron** jest liczony w przeglądarce ze znanej wysokości rozdziałów (każdy rozdział zaczyna się od nowej strony). Sprawdzono go na faktycznym PDF: wszystkie pozycje zgadzają się z numerami stron.

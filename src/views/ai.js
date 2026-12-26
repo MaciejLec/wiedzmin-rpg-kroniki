@@ -1,9 +1,9 @@
-import { loadAiConfig, generateText } from '../lib/gemini.js';
+import { loadAiConfig, generateText, usingProxy } from '../lib/gemini.js';
 import { el, toast, runTask, modal, button } from '../ui/ui.js';
 
 /** Czy klucz Gemini jest zapisany w tej przeglądarce. */
 export function aiReady() {
-  return !!loadAiConfig().apiKey;
+  return usingProxy() || !!loadAiConfig().apiKey;
 }
 
 /**

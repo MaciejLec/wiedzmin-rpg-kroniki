@@ -6,7 +6,16 @@
 
 export const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const AI_STORAGE_KEY = 'wiedzmin-rpg-kroniki:gemini';
-export const DEFAULT_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+/**
+ * Adres pośrednika (Cloudflare Worker, katalog worker/). Klucz Gemini jest po stronie serwera,
+ * więc aplikacja nie potrzebuje klucza od użytkownika. Pusty adres = tryb bezpośredni z kluczem z Ustawień.
+ */
+export const AI_PROXY_URL = 'https://wiedzmin-ai-proxy.mleciejewski.workers.dev';
+
+export function usingProxy(proxyUrl = AI_PROXY_URL) {
+  return !!proxyUrl;
+}
 
 export class AiError extends Error {
   constructor(message, code = 'error') {
@@ -62,7 +71,15 @@ export function extractText(data) {
  * Wysyła jedno zapytanie tekstowe.
  * @param {object} p { apiKey, model, prompt, system?, maxTokens?, temperature?, signal?, fetchImpl? }
  */
-export async function generateText({ apiKey, model = DEFAULT_MODEL, prompt, system = '', maxTokens = 1024, temperature = 0.9, signal, fetchImpl = globalThis.fetch }) {
+export async function generateText({ apiKey, model = DEFAULT_MODEL, prompt, system = '', maxTokens = 1024, temperature = 0.9, signal, fetchImpl = globalThis.fetch, proxyUrl = AI_PROXY_URL }) {
+  if (usingProxy(proxyUrl)) {
+    return readResponse(await send(fetchImpl, `${proxyUrl}/api/gemini`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, system, prompt, maxTokens, temperature }),
+      signal,
+    }));
+  }
   if (!apiKey) throw new AiError('Brak klucza API. Dodaj go w Ustawieniach.', 'no-key');
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -70,18 +87,25 @@ export async function generateText({ apiKey, model = DEFAULT_MODEL, prompt, syst
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
 
-  let response;
+  return readResponse(await send(fetchImpl, `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify(body),
+    signal,
+  }));
+}
+
+/** Wysyła żądanie; błędy sieci zamienia na AiError (przerwanie przechodzi dalej). */
+async function send(fetchImpl, url, init) {
   try {
-    response = await fetchImpl(`${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-      signal,
-    });
+    return await fetchImpl(url, init);
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
     throw new AiError('Brak połączenia z Gemini. Sprawdź internet.', 'network');
   }
+}
+
+async function readResponse(response) {
   if (!response.ok) {
     let detail = '';
     try { detail = (await response.json())?.error?.message || ''; } catch { /* brak treści błędu */ }
@@ -91,15 +115,12 @@ export async function generateText({ apiKey, model = DEFAULT_MODEL, prompt, syst
 }
 
 /** Lista modeli, które potrafią generować tekst. Służy do sprawdzenia klucza. */
-export async function listTextModels({ apiKey, signal, fetchImpl = globalThis.fetch }) {
-  if (!apiKey) throw new AiError('Brak klucza API. Dodaj go w Ustawieniach.', 'no-key');
-  let response;
-  try {
-    response = await fetchImpl(`${GEMINI_BASE}/models?pageSize=200`, { headers: { 'x-goog-api-key': apiKey }, signal });
-  } catch (err) {
-    if (err?.name === 'AbortError') throw err;
-    throw new AiError('Brak połączenia z Gemini. Sprawdź internet.', 'network');
-  }
+export async function listTextModels({ apiKey, signal, fetchImpl = globalThis.fetch, proxyUrl = AI_PROXY_URL }) {
+  if (!usingProxy(proxyUrl) && !apiKey) throw new AiError('Brak klucza API. Dodaj go w Ustawieniach.', 'no-key');
+  const response = await send(fetchImpl, usingProxy(proxyUrl) ? `${proxyUrl}/api/models` : `${GEMINI_BASE}/models?pageSize=200`, {
+    headers: usingProxy(proxyUrl) ? {} : { 'x-goog-api-key': apiKey },
+    signal,
+  });
   if (!response.ok) throw explainHttpError(response.status);
   const data = await response.json();
   return (data.models || [])

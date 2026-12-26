@@ -20,7 +20,7 @@ test('generateText wysyła klucz w nagłówku, a nie w adresie URL', async () =>
     seen = { url, init };
     return jsonResponse(200, { candidates: [{ content: { parts: [{ text: 'Odpowiedź' }] } }] });
   };
-  const out = await generateText({ apiKey: 'TEST-KEY', prompt: 'Cześć', fetchImpl });
+  const out = await generateText({ apiKey: 'TEST-KEY', prompt: 'Cześć', fetchImpl, proxyUrl: '' });
   assert.equal(out, 'Odpowiedź');
   assert.ok(seen.url.startsWith(`${GEMINI_BASE}/models/${DEFAULT_MODEL}:generateContent`));
   assert.ok(!seen.url.includes('TEST-KEY'), 'klucz nie może być w URL');
@@ -31,7 +31,7 @@ test('generateText wysyła klucz w nagłówku, a nie w adresie URL', async () =>
 
 test('generateText bez klucza nie wysyła żądania', async () => {
   let called = false;
-  await assert.rejects(generateText({ apiKey: '', prompt: 'x', fetchImpl: async () => { called = true; } }), (e) => e instanceof AiError && e.code === 'no-key');
+  await assert.rejects(generateText({ apiKey: '', prompt: 'x', proxyUrl: '', fetchImpl: async () => { called = true; } }), (e) => e instanceof AiError && e.code === 'no-key');
   assert.equal(called, false);
 });
 
@@ -39,7 +39,7 @@ test('błędy HTTP są tłumaczone na komunikaty po polsku', async () => {
   const cases = [[401, 'auth'], [403, 'auth'], [404, 'model'], [429, 'quota'], [500, 'server'], [418, 'unknown']];
   for (const [status, code] of cases) {
     await assert.rejects(
-      generateText({ apiKey: 'k', prompt: 'x', fetchImpl: async () => jsonResponse(status, { error: { message: 'x' } }) }),
+      generateText({ apiKey: 'k', prompt: 'x', proxyUrl: '', fetchImpl: async () => jsonResponse(status, { error: { message: 'x' } }) }),
       (e) => e instanceof AiError && e.code === code,
       `status ${status}`,
     );
@@ -47,9 +47,9 @@ test('błędy HTTP są tłumaczone na komunikaty po polsku', async () => {
 });
 
 test('błąd sieci daje czytelny komunikat, a przerwanie jest przekazywane dalej', async () => {
-  await assert.rejects(generateText({ apiKey: 'k', prompt: 'x', fetchImpl: async () => { throw new TypeError('fetch failed'); } }), (e) => e.code === 'network');
+  await assert.rejects(generateText({ apiKey: 'k', prompt: 'x', proxyUrl: '', fetchImpl: async () => { throw new TypeError('fetch failed'); } }), (e) => e.code === 'network');
   const abort = new Error('aborted'); abort.name = 'AbortError';
-  await assert.rejects(generateText({ apiKey: 'k', prompt: 'x', fetchImpl: async () => { throw abort; } }), (e) => e.name === 'AbortError');
+  await assert.rejects(generateText({ apiKey: 'k', prompt: 'x', proxyUrl: '', fetchImpl: async () => { throw abort; } }), (e) => e.name === 'AbortError');
 });
 
 test('extractText obsługuje zablokowaną i pustą odpowiedź', () => {
@@ -64,7 +64,20 @@ test('listTextModels zwraca tylko modele obsługujące generateContent', async (
     { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/text-embedding', supportedGenerationMethods: ['embedContent'] },
   ] });
-  assert.deepEqual(await listTextModels({ apiKey: 'k', fetchImpl }), ['gemini-2.5-flash']);
+  assert.deepEqual(await listTextModels({ apiKey: 'k', fetchImpl, proxyUrl: '' }), ['gemini-2.5-flash']);
+});
+
+test('tryb pośrednika: klucz nie jest potrzebny, a zapytanie idzie do Workera', async () => {
+  let seen;
+  const fetchImpl = async (url, init) => { seen = { url, init }; return jsonResponse(200, { candidates: [{ content: { parts: [{ text: 'z serwera' }] } }] }); };
+  const out = await generateText({ apiKey: '', prompt: 'Cześć', fetchImpl, proxyUrl: 'https://proxy.example' });
+  assert.equal(out, 'z serwera');
+  assert.equal(seen.url, 'https://proxy.example/api/gemini');
+  assert.equal(seen.init.headers['x-goog-api-key'], undefined, 'przeglądarka nie wysyła klucza');
+  assert.equal(JSON.parse(seen.init.body).prompt, 'Cześć');
+  const models = await listTextModels({ fetchImpl: async (url) => { seen = url; return jsonResponse(200, { models: [] }); }, proxyUrl: 'https://proxy.example' });
+  assert.deepEqual(models, []);
+  assert.equal(seen, 'https://proxy.example/api/models');
 });
 
 test('konfiguracja AI trzyma klucz osobno i nie używa klucza projektów', () => {
