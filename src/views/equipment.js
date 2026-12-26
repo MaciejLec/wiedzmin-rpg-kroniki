@@ -1,4 +1,4 @@
-import { generateItem, generateItemSVG } from '../lib/items.js';
+import { generateItem, generateItemSVG, createCustomItem, validateCustomItem } from '../lib/items.js';
 import { ITEM_CATEGORIES, RARITIES } from '../data/items.js';
 import { newSeed, createRng } from '../lib/rng.js';
 import { nextFrame } from '../lib/browser-print.js';
@@ -6,6 +6,7 @@ import { el, toast, field, select, button, confirmBox, emptyState, setContent } 
 import { sectionHead, card, downloadSVG } from './shared.js';
 
 const form = { category: 'miecz', rarity: 'losowa', count: '3' };
+const own = { name: '', category: 'miecz', rarity: 'pospolity', damage: '', value: '50', properties: '', description: '' };
 
 function itemCard(it, ctx) {
   const svg = generateItemSVG(it);
@@ -14,7 +15,7 @@ function itemCard(it, ctx) {
   return card(
     el('div', { className: 'item-head' }, art,
       el('div', {},
-        el('h3', { style: { color: it.rarityColor } }, it.name),
+        el('h3', { style: { color: it.rarityColor } }, it.name, ' ', it.custom ? el('span', { className: 'badge' }, 'własny') : null),
         el('p', { className: 'tags' }, el('span', { className: 'tag' }, it.categoryName), el('span', { className: 'tag', style: { borderColor: it.rarityColor, color: it.rarityColor } }, it.rarityName)),
         el('p', {}, it.description),
         it.damage ? el('p', {}, el('b', {}, 'Obrażenia: '), it.damage, ' · ', el('b', {}, 'Umiejętność: '), it.skill) : null,
@@ -26,6 +27,17 @@ function itemCard(it, ctx) {
         if (await confirmBox(`Usunąć „${it.name}” z ekwipunku?`)) { ctx.store.remove('items', it.id); toast('Przedmiot usunięty.', 'success'); ctx.rerender(); }
       }, 'danger')),
   );
+}
+
+function addOwn(ctx) {
+  const check = validateCustomItem(own);
+  if (!check.ok) { toast(check.errors[0], 'error'); return; }
+  ctx.store.add('items', createCustomItem(own));
+  toast(`Dodano przedmiot „${own.name.trim()}”.`, 'success');
+  own.name = '';
+  own.description = '';
+  own.properties = '';
+  ctx.rerender();
 }
 
 async function generate(ctx) {
@@ -61,6 +73,16 @@ export function renderEquipment(root, ctx) {
 
   setContent(root,
     sectionHead('Generator ekwipunku', 'Miecze, topory, kusze, pancerze, mikstury, eliksiry, artefakty i przedmioty magiczne. Każdy ma nazwę, opis, rzadkość, właściwości, wartość i ikonę.'),
+    card(el('h3', {}, 'Dodaj własny przedmiot'),
+      el('div', { className: 'form-grid' },
+        field('Nazwa', el('input', { type: 'text', id: 'own-name', maxlength: 80, value: own.name, oninput: (e) => { own.name = e.target.value; } })),
+        field('Kategoria', select(ITEM_CATEGORIES.map((c) => ({ value: c.id, label: c.name })), own.category, { id: 'own-category', onchange: (e) => { own.category = e.target.value; } })),
+        field('Rzadkość', select(RARITIES.map((r) => ({ value: r.id, label: r.name })), own.rarity, { id: 'own-rarity', onchange: (e) => { own.rarity = e.target.value; } })),
+        field('Obrażenia (opcjonalnie)', el('input', { type: 'text', id: 'own-damage', maxlength: 40, placeholder: 'np. 3k6', value: own.damage, oninput: (e) => { own.damage = e.target.value; } })),
+        field('Wartość (korony)', el('input', { type: 'number', id: 'own-value', min: 0, max: 1000000, value: own.value, oninput: (e) => { own.value = e.target.value; } }))),
+      field('Opis (opcjonalnie)', el('textarea', { id: 'own-description', rows: 2, maxlength: 400, oninput: (e) => { own.description = e.target.value; } }, own.description)),
+      field('Właściwości (jedna w wierszu)', el('textarea', { id: 'own-properties', rows: 2, oninput: (e) => { own.properties = e.target.value; } }, own.properties)),
+      el('div', { className: 'actions' }, button('DODAJ PRZEDMIOT', () => addOwn(ctx), 'gold', { id: 'add-item' }))),
     card(el('h3', {}, 'Parametry przedmiotu'),
       el('div', { className: 'form-grid' },
         field('Kategoria', catSel),

@@ -260,6 +260,19 @@ try {
   const storedBackstory = await ai.locator('#character-list .details').first().textContent();
   check('AI: historia postaci zastąpiona wynikiem', storedBackstory.includes('Nowa, rozwinięta historia testowa.'));
   check('AI: klucz nie trafia do danych projektu', !(await ai.evaluate(() => localStorage.getItem('wiedzmin-rpg-kroniki:v1') || '')).includes('TEST-KLUCZ'));
+  // 21. Ekwipunek: własny przedmiot dodany formularzem, każdy wygenerowany ma własną ikonę
+  await ai.goto(`${BASE}#/ekwipunek`);
+  await ai.locator('#own-name').fill('Ostrze Testowe');
+  await ai.locator('#own-category').selectOption('miecz');
+  await ai.locator('#add-item').click();
+  await ai.waitForTimeout(400);
+  const ownCount = await ai.locator('article.card h3').filter({ hasText: 'Ostrze Testowe' }).count();
+  check('ekwipunek: własny przedmiot dodany', ownCount === 1);
+  await ai.locator('#generate-items').click();
+  await ai.waitForFunction(() => document.querySelectorAll('.item-art svg').length >= 4, null, { timeout: 15000 });
+  const icons = await ai.locator('.item-art svg').evaluateAll((svgs) => new Set(svgs.map((s) => s.outerHTML)).size);
+  const total = await ai.locator('.item-art svg').count();
+  check('ekwipunek: każdy przedmiot ma inną ikonę', icons === total && total >= 3, `${icons} unikalnych z ${total}`);
   await ac.close();
 } catch (err) {
   check('nieoczekiwany błąd testu', false, err.message);
