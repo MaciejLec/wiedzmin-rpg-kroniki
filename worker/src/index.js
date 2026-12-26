@@ -22,7 +22,8 @@ export function validate(body) {
   const system = typeof body.system === 'string' ? body.system.slice(0, MAX_SYSTEM) : '';
   const maxTokens = Number.isInteger(body.maxTokens) ? Math.min(Math.max(body.maxTokens, 1), MAX_TOKENS) : 1024;
   const temperature = typeof body.temperature === 'number' ? Math.min(Math.max(body.temperature, 0), 2) : 0.9;
-  return { ok: true, value: { model, prompt, system, maxTokens, temperature } };
+  const image = body.image === true;
+  return { ok: true, value: { model, prompt, system, maxTokens, temperature, image } };
 }
 
 export function corsHeaders(origin) {
@@ -65,11 +66,12 @@ export async function handle(request, env, fetchImpl = fetch) {
       try { body = JSON.parse(text); } catch { return json({ error: { message: 'Nieprawidłowy JSON.' } }, 400, cors); }
       const v = validate(body);
       if (!v.ok) return json({ error: { message: v.error } }, 400, cors);
-      const { model, prompt, system, maxTokens, temperature } = v.value;
+      const { model, prompt, system, maxTokens, temperature, image } = v.value;
       const payload = {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: maxTokens, temperature },
+        generationConfig: { maxOutputTokens: image ? undefined : maxTokens, temperature },
       };
+      if (image) payload.generationConfig.responseModalities = ['TEXT', 'IMAGE'];
       if (system) payload.systemInstruction = { parts: [{ text: system }] };
       const upstream = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',

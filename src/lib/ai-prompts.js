@@ -91,3 +91,30 @@ export function parseNameList(text, expected) {
   if (names.length < expected) throw new Error(`Gemini zwrócił ${names.length} z ${expected} nazw.`);
   return names.slice(0, expected);
 }
+
+/** Opis portretu dla modelu obrazów (po angielsku daje lepsze wyniki; imiona i nazwy pozostają polskie). */
+export function characterPortraitPrompt(c) {
+  const a = c.appearance || {};
+  return {
+    prompt: [
+      'Painterly fantasy character portrait, head and shoulders, dark moody medieval palette, parchment-toned background, no text, no watermark, no border.',
+      `Character: ${clip(c.name?.full, 60)}, a ${clip(c.race?.name, 30)} ${clip(c.profession?.name, 40)}.`,
+      `Hair: ${clip(a.hair, 60)}. Eyes: ${clip(a.eyes, 60)}. Build: ${clip(a.build, 60)}. Height: ${clip(a.height, 40)}.`,
+      `Clothing: ${clip(a.clothing, 120)}.`,
+      a.mark ? `Distinguishing mark: ${clip(a.mark, 80)}.` : '',
+      `Mood: ${(c.personality || []).slice(0, 2).join(' and ')}.`,
+    ].filter(Boolean).join(' '),
+  };
+}
+
+/** Opis ilustracji mapy dla modelu obrazów. */
+export function mapArtPrompt(map) {
+  const places = (map.locations || []).slice(0, 8).map((l) => clip(l.name, 40)).filter(Boolean).join(', ');
+  return {
+    prompt: [
+      `Hand-drawn fantasy map artwork, ${clip(map.typeName, 40)} in a dark-fantasy world, aged parchment, ink lines, painted terrain, compass rose, no text labels, no watermark.`,
+      map.styleName ? `Visual style: ${clip(map.styleName, 40)}.` : '',
+      places ? `Notable places (for inspiration, do not write names): ${places}.` : '',
+    ].filter(Boolean).join(' '),
+  };
+}

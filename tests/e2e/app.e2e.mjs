@@ -93,7 +93,7 @@ try {
 
   // 7. Eksport kart do PDF – otwiera iframe z dokumentem
   await page.locator('#character-list .card').first().getByRole('button', { name: 'Karta PDF (jedna strona)' }).click();
-  await page.waitForSelector('iframe[srcdoc*="Karty postaci"]', { timeout: 5000 }).then(() => check('karta PDF: dokument wysłany do druku', true)).catch(() => check('karta PDF: dokument wysłany do druku', false));
+  await page.waitForSelector('iframe[srcdoc*="Karta postaci"]', { timeout: 5000 }).then(() => check('karta PDF: dokument wysłany do druku', true)).catch(() => check('karta PDF: dokument wysłany do druku', false));
   await page.waitForTimeout(300);
 
   // 8. Mapy: generowanie i znacznik
@@ -225,6 +225,7 @@ try {
   check('anulowanie – okno postępu znika', (await p2.locator('.progress-overlay').count()) === 0);
   await c2.close();
 
+  const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
   // 19. AI przez pośrednika (Cloudflare Worker): bez klucza w przeglądarce, odpowiedź zamockowana
   const { page: ai, ctx: ac } = await newPage();
   let proxyCalls = 0;
@@ -234,6 +235,9 @@ try {
     const headers = route.request().headers();
     if (headers['x-goog-api-key']) sentKey = true;
     const body = route.request().postData() || '';
+    if (route.request().url().endsWith('/api/gemini') && body.includes('"image":true')) {
+      return route.fulfill({ json: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: TINY_PNG } }] } }] } });
+    }
     if (route.request().url().endsWith('/api/gemini') && body.includes('historii')) {
       return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: 'Nowa, rozwinięta historia testowa.' }] } }] } });
     }
@@ -255,6 +259,16 @@ try {
   await ai.getByRole('button', { name: 'Pokaż szczegóły' }).first().click();
   const storedBackstory = await ai.locator('#character-list .details').first().textContent();
   check('AI: historia postaci zastąpiona wynikiem', storedBackstory.includes('Nowa, rozwinięta historia testowa.'));
+
+  // 19b. Ilustracja postaci z AI (zamockowany obraz) i eksport osobnych PDF
+  await ai.getByRole('button', { name: 'Ilustracja AI (Gemini)' }).first().click();
+  await ai.waitForSelector('.modal .ai-preview', { timeout: 10000 });
+  await ai.getByRole('button', { name: 'Ustaw jako portret' }).click();
+  await ai.waitForTimeout(400);
+  const portraitIsAi = await ai.locator('#character-list .portrait img').count();
+  check('AI: ilustracja postaci ustawiona jako portret', portraitIsAi === 1);
+  await ai.getByRole('button', { name: 'Karty rozbudowane – osobny PDF dla każdej postaci' }).click();
+  await ai.waitForSelector('iframe[srcdoc*="Karta postaci –"]', { timeout: 15000 }).then(() => check('PDF: osobna karta rozbudowana wysłana do druku z nazwą postaci', true)).catch(() => check('PDF: osobna karta rozbudowana wysłana do druku z nazwą postaci', false));
   // 20. Ekwipunek: własny przedmiot dodany formularzem, każdy wygenerowany ma własną ikonę
   await ai.goto(`${BASE}#/ekwipunek`);
   await ai.locator('#own-name').fill('Ostrze Testowe');

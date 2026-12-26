@@ -133,7 +133,8 @@ export function characterCardsDocument(characters, portraits, opts = {}) {
       <h3>Notatki Mistrza Gry</h3>${[1, 2, 3, 4, 5].map(() => '<div class="notes-lines"></div>').join('')}
     </div>`;
   }).join('');
-  return wrapDocument({ title: `Karty postaci (${characters.length})`, color: opts.color !== false, body });
+  const title = characters.length === 1 ? `Karta postaci – ${characters[0].name?.full || 'postać'}` : `Karty postaci (${characters.length})`;
+  return wrapDocument({ title, color: opts.color !== false, body });
 }
 
 function wrapDocument({ title, color, body, script = '' }) {
@@ -152,7 +153,7 @@ export function mapDocument(map, svg, opts = {}) {
     <h2>Legenda i miejsca</h2>
     <table>${(map.locations || []).map((l) => `<tr><td>${h(l.name)}</td><td>${h(l.kind)}</td></tr>`).join('')}</table>
     ${(map.markers || []).length ? `<h3>Znaczniki gracza</h3><ol>${map.markers.map((m) => `<li>${h(m.label)}</li>`).join('')}</ol>` : ''}
-  </div>`;
+  </div>${map.aiImage ? `<div class="chapter"><h1>Ilustracja – ${h(map.title)}</h1><img src="${map.aiImage}" alt="" style="width:100%;height:auto"><p class="muted">Ilustracja wygenerowana przez AI (Gemini).</p></div>` : ''}`;
   return wrapDocument({ title: map.title, color: opts.color !== false, body });
 }
 

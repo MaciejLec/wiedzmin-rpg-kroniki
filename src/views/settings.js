@@ -46,6 +46,7 @@ function aiCard(ctx) {
     status,
     el('div', { className: 'actions' }, ...actions),
     models,
+    el('p', { className: 'hint' }, 'Ilustracje AI (portrety i mapy) wymagają włączonego płatnego planu w Google AI Studio – darmowy limit dla modeli obrazów wynosi zero. Teksty działają na darmowym limicie. '),
     el('p', { className: 'hint' }, 'Uwaga: po kliknięciu funkcji AI wybrany fragment (np. historia postaci lub opis scenariusza) zostaje wysłany do Google Gemini. Nie wysyłamy danych osobowych ani całych projektów.'));
 }
 

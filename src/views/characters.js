@@ -3,6 +3,8 @@ import { PORTRAIT_STYLES, CUSTOM_STYLE_ID, interpretCustomStyle } from '../lib/p
 import { RACES, PROFESSIONS, EXPERIENCE_LEVELS, ALIGNMENTS, STAT_KEYS, STAT_NAMES } from '../data/characters.js';
 import { characterCardsDocument } from '../lib/print.js';
 import { printHTML, readImageFile, nextFrame } from '../lib/browser-print.js';
+import { aiImageButton } from './ai.js';
+import { characterPortraitPrompt } from '../lib/ai-prompts.js';
 import { newSeed, createRng } from '../lib/rng.js';
 import { el, toast, field, select, button, confirmBox, emptyState, fmtDate, setContent } from '../ui/ui.js';
 import { aiButton } from './ai.js';
@@ -112,6 +114,10 @@ function characterCard(c, ctx) {
       title: 'Rozwinięta historia postaci', applyLabel: 'Zastąp historię',
       onApply: (text) => { ctx.store.patch('characters', c.id, { backstory: text }); toast('Historia zapisana.', 'success'); ctx.rerender(); },
     }),
+    aiImageButton(ctx, 'Ilustracja AI (Gemini)', () => characterPortraitPrompt(c), {
+      title: 'Ilustracja postaci (AI)', applyLabel: 'Ustaw jako portret',
+      onApply: (dataUrl) => { ctx.store.patch('characters', c.id, { portraitCustom: dataUrl }); toast('Ilustracja AI ustawiona.', 'success'); ctx.rerender(); },
+    }),
     button('Pobierz PNG', () => downloadSVG(svgNow(), `portret-${c.name.full}`, 3)),
     button('Karta PDF (jedna strona)', () => exportCards([c], ctx, 'jedna')),
     button('Karta PDF (rozbudowana)', () => exportCards([c], ctx, 'rozbudowana')),
@@ -132,6 +138,20 @@ async function exportCards(list, ctx, mode) {
   } catch (err) {
     if (err.name !== 'AbortError') toast(err.message, 'error');
   }
+}
+
+/** Każda postać jako osobny plik PDF (jedno okno druku na postać; nazwa pliku = nazwa postaci). */
+async function exportCardsSeparately(list, ctx, mode) {
+  const color = ctx.store.get().settings.printColor !== false;
+  await ctx.runTask(`Karty PDF – ${list.length} ${list.length === 1 ? 'plik' : 'plików'}`, async (report, signal) => {
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      report(i, list.length, `Karta ${i + 1} z ${list.length}: ${c.name.full} – zapisz plik PDF w oknie druku`);
+      const svg = c.portraitCustom ? `<img src="${c.portraitCustom}" alt="">` : portraitSVG(c);
+      await printHTML(characterCardsDocument([c], { [c.id]: svg }, { mode, color }), { signal });
+    }
+    report(list.length, list.length, 'Gotowe.');
+  });
 }
 
 async function generate(ctx) {
@@ -188,10 +208,10 @@ export function renderCharacters(root, ctx) {
         if (!list.length) return toast('Brak postaci w projekcie.', 'warn');
         exportCards(list, ctx, 'jedna');
       }, 'gold'),
-      button('Karty rozbudowane (PDF)', () => {
+      button('Karty rozbudowane – osobny PDF dla każdej postaci', () => {
         if (!list.length) return toast('Brak postaci w projekcie.', 'warn');
-        exportCards(list, ctx, 'rozbudowana');
-      }, 'ghost'),
+        exportCardsSeparately(list, ctx, 'rozbudowana');
+      }, 'ghost', { id: 'export-extended-separate' }),
     ),
     progressHint,
   );

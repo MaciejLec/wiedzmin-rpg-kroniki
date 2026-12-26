@@ -1,4 +1,5 @@
-import { loadAiConfig, generateText, usingProxy } from '../lib/gemini.js';
+import { loadAiConfig, generateText, generateImage, usingProxy } from '../lib/gemini.js';
+import { compressDataUrl } from '../lib/browser-print.js';
 import { el, toast, runTask, modal, button } from '../ui/ui.js';
 
 /** Czy klucz Gemini jest zapisany w tej przeglądarce. */
@@ -49,4 +50,40 @@ export function aiButton(ctx, label, request, { title, applyLabel = 'Zastosuj', 
     }
   }, 'ghost', { 'data-ai': 'true', title: 'Funkcja AI (Gemini). Wymaga klucza w Ustawieniach.' });
   return node;
+}
+
+/**
+ * Przycisk generowania obrazu (Gemini). Pokazuje podgląd; dopiero „Zastosuj” zapisuje obraz.
+ * @param request () => { prompt }
+ * @param options { title, applyLabel, onApply(dataUrl), maxSide }
+ */
+export function aiImageButton(ctx, label, request, { title, applyLabel = 'Zastosuj', onApply, maxSide = 640 } = {}) {
+  return button(label, async () => {
+    if (!aiReady()) {
+      toast('Najpierw skonfiguruj AI w Ustawieniach.', 'warn');
+      ctx.navigate('ustawienia');
+      return;
+    }
+    const cfg = loadAiConfig();
+    const image = await runTask(title || label, async (report, signal) => {
+      report(0, 1, 'Gemini rysuje… to może potrwać kilkanaście sekund.');
+      const raw = await generateImage({ apiKey: cfg.apiKey, signal, ...request() });
+      report(1, 1, 'Przygotowanie podglądu…');
+      return compressDataUrl(raw, maxSide);
+    });
+    if (!image) return;
+    const choice = await modal({
+      title: title || label,
+      content: el('div', {},
+        el('p', { className: 'hint' }, 'Obraz wygenerowany przez AI. Zastosowanie go zastąpi poprzednią ilustrację.'),
+        el('img', { src: image, alt: 'Podgląd wygenerowanego obrazu', className: 'ai-preview' })),
+      buttons: [
+        { label: 'Odrzuć', value: null, kind: 'ghost' },
+        ...(onApply ? [{ label: applyLabel, value: 'apply', kind: 'primary' }] : []),
+      ],
+    });
+    if (choice === 'apply' && onApply) {
+      try { await onApply(image); } catch (err) { toast(err?.message || 'Nie udało się zapisać obrazu.', 'error'); }
+    }
+  }, 'ghost', { 'data-ai': 'true', title: 'Ilustracja AI (Gemini). Wymaga płatnego planu w Google AI Studio.' });
 }

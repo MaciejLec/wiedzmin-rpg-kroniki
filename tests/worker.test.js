@@ -80,3 +80,11 @@ test('lista modeli i preflight CORS', async () => {
   assert.equal(pre.status, 204);
   assert.match(pre.headers.get('Access-Control-Allow-Methods'), /POST/);
 });
+
+test('tryb obrazu prosi Gemini o modalność IMAGE i nie ustawia limitu tekstu', async () => {
+  const calls = [];
+  await handle(req('/api/gemini', { body: { model: 'gemini-3.1-flash-image', prompt: 'portret', image: true } }), ENV, fakeGemini(calls));
+  const payload = JSON.parse(calls[0].init.body);
+  assert.deepEqual(payload.generationConfig.responseModalities, ['TEXT', 'IMAGE']);
+  assert.equal(payload.generationConfig.maxOutputTokens, undefined);
+});

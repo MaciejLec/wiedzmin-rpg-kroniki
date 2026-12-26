@@ -3,6 +3,8 @@ import { mapDocument } from '../lib/print.js';
 import { aiButton } from './ai.js';
 import { locationNamesPrompt, parseNameList } from '../lib/ai-prompts.js';
 import { printHTML, nextFrame } from '../lib/browser-print.js';
+import { aiImageButton } from './ai.js';
+import { mapArtPrompt } from '../lib/ai-prompts.js';
 import { newSeed } from '../lib/rng.js';
 import { el, toast, runTask, field, select, button, confirmBox, emptyState, modal, setContent, fmtDate } from '../ui/ui.js';
 import { sectionHead, card, downloadSVG } from './shared.js';
@@ -116,8 +118,17 @@ function mapEditor(map, ctx) {
       el('h3', {}, map.title),
       el('p', { className: 'muted' }, `${map.typeName} · ${map.sizeName} · ${style.name} · zapisano ${fmtDate(map.createdAt)}`)),
     stage,
+    map.aiImage ? el('figure', { className: 'map-art' },
+      el('img', { src: map.aiImage, alt: `Ilustracja AI mapy ${map.title}` }),
+      el('figcaption', { className: 'actions' },
+        button('Pobierz ilustrację PNG', () => { const a = document.createElement('a'); a.href = map.aiImage; a.download = `ilustracja-${map.title}.jpg`; a.click(); }, 'ghost'),
+        button('Usuń ilustrację AI', () => { ctx.store.patch('maps', map.id, { aiImage: null }); toast('Ilustracja usunięta.', 'success'); ctx.rerender(); }, 'danger'))) : null,
     el('div', { className: 'actions' },
       markBtn,
+      aiImageButton(ctx, 'Ilustracja mapy AI (Gemini)', () => mapArtPrompt(map), {
+        title: 'Ilustracja mapy (AI)', applyLabel: 'Zapisz ilustrację',
+        onApply: (dataUrl) => { ctx.store.patch('maps', map.id, { aiImage: dataUrl }); toast('Ilustracja zapisana przy mapie.', 'success'); ctx.rerender(); },
+      }),
       button('Pobierz PDF', () => printHTML(mapDocument(map, renderMapSVG(map), { color: ctx.store.get().settings.printColor !== false })).catch((e) => e.name !== 'AbortError' && toast(e.message, 'error')), 'gold'),
       button('Pobierz PNG', () => downloadSVG(renderMapSVG(map), map.title, 2, style.paper), 'ghost'),
       map.locations.length ? aiButton(ctx, 'Wymyśl nazwy lokacji (AI)', () => locationNamesPrompt(map, map.locations.length), {

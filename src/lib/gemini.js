@@ -128,3 +128,43 @@ export async function listTextModels({ apiKey, signal, fetchImpl = globalThis.fe
     .map((m) => m.name.replace(/^models\//, ''))
     .sort();
 }
+
+/** Modele generujące obrazy (domyślny; można zmienić w Ustawieniach). */
+export const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-image';
+
+/** Wyciąga obraz (data URL) z odpowiedzi generateContent. */
+export function extractImage(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const img = parts.find((p) => p.inlineData?.data);
+  if (img) return `data:${img.inlineData.mimeType || 'image/png'};base64,${img.inlineData.data}`;
+  if (data?.promptFeedback?.blockReason) throw new AiError(`Gemini nie przetworzył tego opisu (${data.promptFeedback.blockReason}). Zmień opis i spróbuj ponownie.`, 'blocked');
+  throw new AiError('Gemini nie zwrócił obrazu. Spróbuj ponownie.', 'empty');
+}
+
+/**
+ * Generuje obraz. Wymaga włączonego płatnego planu w Google AI Studio – darmowy limit dla modeli obrazów wynosi zero.
+ * @returns data URL obrazu (PNG/JPEG)
+ */
+export async function generateImage({ prompt, model = DEFAULT_IMAGE_MODEL, signal, fetchImpl = globalThis.fetch, proxyUrl = AI_PROXY_URL, apiKey = '' }) {
+  if (!usingProxy(proxyUrl) && !apiKey) throw new AiError('Brak klucza API. Dodaj go w Ustawieniach.', 'no-key');
+  let response;
+  if (usingProxy(proxyUrl)) {
+    response = await send(fetchImpl, `${proxyUrl}/api/gemini`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt, image: true, temperature: 1 }), signal,
+    });
+  } else {
+    response = await send(fetchImpl, `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }), signal,
+    });
+  }
+  if (!response.ok) {
+    let detail = '';
+    try { detail = (await response.json())?.error?.message || ''; } catch { /* brak treści */ }
+    const err = explainHttpError(response.status, detail);
+    if (err.code === 'quota') err.message = 'Limit obrazów Gemini jest wyczerpany. Generowanie obrazów wymaga włączonego płatnego planu w Google AI Studio (darmowy limit dla tych modeli wynosi zero).';
+    throw err;
+  }
+  return extractImage(await response.json());
+}

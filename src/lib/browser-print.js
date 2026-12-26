@@ -108,3 +108,23 @@ export function readImageFile(file, maxSide = 512) {
 
 /** Oddaje kolejną klatkę – pozwala przerwać długie generowanie i pokazać pasek postępu. */
 export const nextFrame = () => new Promise((r) => setTimeout(r, 0));
+
+/** Zmniejsza obraz (data URL) do maxSide px w JPEG, żeby zmieścił się w localStorage. */
+export function compressDataUrl(dataUrl, maxSide = 640, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx2d = canvas.getContext('2d');
+      ctx2d.fillStyle = '#efe2bf';
+      ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+      ctx2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => reject(new Error('Nie udało się odczytać wygenerowanego obrazu.'));
+    img.src = dataUrl;
+  });
+}
