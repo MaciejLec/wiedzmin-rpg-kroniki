@@ -1,0 +1,65 @@
+# Wiedźmin RPG – Kroniki Kontynentu
+
+Aplikacja dla Mistrza Gry: automatyczne przygotowanie przygody RPG w uniwersum Wiedźmina.
+Działa w przeglądarce, bez instalacji, bez kont i bez płatnych API.
+
+**Strona:** https://maciejlec.github.io/wiedzmin-rpg-kroniki/
+**Repozytorium:** https://github.com/MaciejLec/wiedzmin-rpg-kroniki
+
+## Funkcje
+
+| Zakładka | Co robi |
+|---|---|
+| Panel główny | Liczniki projektu, skrót do generatorów, pobranie kompletnej przygody |
+| Generator postaci | 1–12 postaci; rasa, profesja, doświadczenie, charakter; statystyki, historia, ekwipunek; portret SVG; 9 stylów + styl własny; nowa ilustracja bez zmiany postaci; własny portret (wgranie pliku); PNG; karta PDF (jedna strona / rozbudowana / wszystkie w jednym PDF) |
+| Generator map | 12 typów (świat … pole bitwy), wielkość, szczegółowość 1–3, 5 stylów, siatka RPG, nazwy, punkty zainteresowania; edycja nazw; znaczniki dodawane kliknięciem i usuwane; PDF i PNG; mapa powiązana ze scenariuszem |
+| Generator scenariuszy | 1–10 graczy, 5 długości, 9 rodzajów, 4 poziomy trudności, 6 klimatów, 7 lokalizacji (+ „Inna”); 18 wymaganych sekcji; akty z opisem, dialogiem NPC, działaniami, testami, konsekwencjami sukcesu i porażki; oceny (gwiazdki, 6 kategorii, komentarz); GENERUJ PODOBNY / GENERUJ ZUPEŁNIE INNY; PDF |
+| Bestiariusz | Generator potworów z katalogu (16 gatunków, modyfikatory), własne potwory, ilustracja SVG każdego potwora |
+| Ekwipunek | Miecze, topory, kusze, pancerze, mikstury, artefakty, przedmioty magiczne; 5 poziomów rzadkości; ikona SVG |
+| Moje przygody | Wiele projektów: tworzenie, kopiowanie, zmiana nazwy, usuwanie, eksport i import JSON, notatki |
+| Ustawienia | Domyślny styl portretów, styl własny, wydruk kolorowy / czarno-biały, ograniczenie animacji, usuwanie danych |
+
+**Kompletna przygoda (PDF, A4):** okładka, spis treści z numerami stron, scenariusz, mapy, karty postaci, karty NPC, bestiariusz, ekwipunek, notatki MG oraz numeracja stron w stopce.
+
+## Uruchomienie lokalnie
+
+```bash
+npm install
+npm run dev        # podgląd na http://localhost:5173
+npm test           # testy jednostkowe (node:test)
+npm run build      # build do katalogu dist/
+npm run test:e2e   # testy w przeglądarce (Playwright + Chromium; najpierw npx playwright install chromium)
+```
+
+## Publikacja
+
+Publikacja jest zautomatyzowana:
+
+1. Zmiany w kodzie wprowadza Claude Code lub programista.
+2. `npm run publish -- "Opis zmiany"` uruchamia testy i build. **Jeśli coś nie przejdzie, nic nie jest commitowane ani wysyłane.**
+3. Commit i push do `main`.
+4. GitHub Actions (`.github/workflows/deploy.yml`) uruchamia testy jednostkowe i przeglądarkowe, buduje aplikację i wdraża ją na GitHub Pages. Po wdrożeniu workflow sprawdza, czy strona odpowiada poprawnie.
+
+Wdrożenie rusza tylko po przejściu wszystkich testów. W repozytorium nie ma żadnych tokenów ani kluczy – autoryzacja do GitHuba odbywa się przez zalogowane `gh`/`git` na maszynie dewelopera oraz przez wbudowany `GITHUB_TOKEN` w Actions.
+
+## Decyzje projektowe
+
+- **Vanilla JavaScript + Vite, bez React.** Aplikacja ma kilka widoków i prosty stan; framework dodałby zależności bez wartości. Jedyne zależności produkcyjne: brak. Narzędzia: Vite (build), Playwright (testy przeglądarkowe).
+- **Hash-router (`#/...`).** Działa na GitHub Pages bez konfiguracji serwera i bez przekierowań 404.
+- **Ścieżki względne (`base: './'`).** Ta sama kompilacja działa lokalnie i pod `/wiedzmin-rpg-kroniki/`.
+- **Deterministyczne generatory (mulberry32).** Ten sam seed daje tę samą postać, mapę, scenariusz. Pozwala to ponownie odtworzyć wynik i testować go.
+- **Ilustracje algorytmiczne w SVG, bez API.** Portret składa się z parametrów postaci (rasa, profesja, kolor oczu, włosy, blizny, akcent kolorystyczny) i filtrów stylu. Każda postać ma inny seed portretu. Nie ma obrazów zastępczych ani wspólnej grafiki.
+- **„Styl własny” działa na słowach kluczowych**, nie na modelu AI: opis jest analizowany pod kątem stylu bazowego (np. „akwarela”, „mroczny”) i koloru (np. „zielony”). To świadome ograniczenie – generowanie obrazu z opisu wymagałoby płatnego API.
+- **Generator scenariuszy z tabel i szablonów.** Haczyk, konflikt, zwrot akcji, wydarzenia, NPC i dylematy są składane z tabel; losowanie jest deterministyczne. Wariant „podobny” zachowuje klimat, region, długość i poziom trudności, a zmiany wynikające z ocen (gwiazdki, kategorie, komentarz) są podane w „Uwzględnionych ocenach”. Wariant „zupełnie inny” ignoruje oceny i zmienia typ, nastrój i region. Haczyk i zwrot są wybierane tak, by nie powtórzyć poprzedniego.
+- **Zapis w localStorage** (klucz `wiedzmin-rpg-kroniki:v1`). Każda zmiana zapisuje się od razu. Błąd zapisu (brak miejsca) jest pokazywany użytkownikowi, a nie ukrywany. Uszkodzone dane nie blokują startu aplikacji.
+- **PDF przez okno druku przeglądarki** (ukryty `iframe` + `print()`), a nie przez bibliotekę PDF. Dzięki temu polskie znaki są poprawne, nie trzeba ładować fontów, a wydruk działa na każdej drukarce. Użytkownik wybiera „Zapisz jako PDF”.
+- **Spis treści z numerami stron** jest liczony w przeglądarce ze znanej wysokości rozdziałów (każdy rozdział zaczyna się od nowej strony). Sprawdzono go na faktycznym PDF: wszystkie pozycje zgadzają się z numerami stron.
+- **Długie generowanie z paskiem postępu i anulowaniem.** Generatory oddają sterowanie między krokami (`requestAnimationFrame`/`setTimeout`), a przycisk „Anuluj” przerywa całą partię (AbortController).
+- **Publiczne repozytorium.** GitHub Pages na darmowym koncie wymaga publicznego repozytorium.
+
+## Ograniczenia
+
+- **Numery stron w stopce** („Strona N”) działają w przeglądarkach opartych na Chromium (Chrome, Edge). Safari i Firefox mogą je pominąć; spis treści wtedy nadal pokazuje numery.
+- **Ilustracje są stylizowanymi rysunkami wektorowymi**, a nie fotorealistycznymi obrazami. Wgrany własny portret zastępuje wygenerowany.
+- **Dane są lokalne dla przeglądarki i urządzenia.** Przed wyczyszczeniem danych przeglądarki wyeksportuj projekty do JSON.
+- **Tabele treści są po polsku, z motywami z uniwersum**, ale nie są oficjalnym materiałem CD Projekt RED. Aplikacja jest fanowskim narzędziem.

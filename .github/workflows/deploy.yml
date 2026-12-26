@@ -1,0 +1,81 @@
+# Testy -> build -> wdrożenie na GitHub Pages.
+# Wdrożenie rusza tylko wtedy, gdy wszystkie testy (jednostkowe i przeglądarkowe) przeszły.
+name: Testy, build i wdrożenie
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Testy jednostkowe
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Przeglądarka do testów end-to-end
+        run: npx playwright install --with-deps chromium
+      - name: Testy end-to-end (Chromium)
+        run: npm run test:e2e
+      - name: Zapis zrzutów ekranu z testów
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zrzuty-ekranu
+          path: test-results/
+          if-no-files-found: ignore
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Sprawdzenie wdrożenia
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsSL "$PAGE_URL" -o page.html && grep -q "Kroniki Kontynentu" page.html; then
+              echo "Strona działa: $PAGE_URL"
+              exit 0
+            fi
+            echo "Próba $i: strona jeszcze niedostępna, czekam…"
+            sleep 10
+          done
+          echo "Strona nie odpowiada poprawnie: $PAGE_URL"
+          exit 1

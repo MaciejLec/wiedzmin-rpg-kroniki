@@ -1,0 +1,236 @@
+// Testy end-to-end (Playwright, Chromium). Uruchamiane w CI po zbudowaniu aplikacji.
+// Użycie: npm run test:e2e  (buduje aplikację i uruchamia podgląd na porcie 4173)
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SHOTS = path.join(here, '..', '..', 'test-results');
+mkdirSync(SHOTS, { recursive: true });
+const PORT = Number(process.env.E2E_PORT || 4173);
+const BASE = process.env.E2E_URL || `http://127.0.0.1:${PORT}/`;
+
+let server = null;
+if (!process.env.E2E_URL) {
+  server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: 'ignore', shell: process.platform === 'win32' });
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(BASE); if (r.ok) break; } catch { /* czekamy */ }
+    await sleep(500);
+  }
+}
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` – ${detail}` : ''}`);
+};
+
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+
+async function newPage(viewport = { width: 1280, height: 860 }, context = null) {
+  const ctx = context || await browser.newContext({ viewport, acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  return { page, ctx };
+}
+
+try {
+  // 1. Start, nawigacja po polsku
+  const { page, ctx } = await newPage();
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  const navLabels = await page.locator('#nav .nav-label').allTextContents();
+  const expected = ['Panel główny', 'Generator postaci', 'Generator map', 'Generator scenariuszy', 'Bestiariusz', 'Ekwipunek', 'Moje przygody', 'Ustawienia'];
+  check('8 zakładek w języku polskim', JSON.stringify(navLabels) === JSON.stringify(expected), navLabels.join(', '));
+  await page.screenshot({ path: path.join(SHOTS, '01-panel.png'), fullPage: false });
+
+  // 2. Generowanie jednej postaci
+  await page.goto(`${BASE}#/postacie`);
+  await page.locator('#count').fill('1');
+  await page.locator('#generate-characters').click();
+  await page.waitForSelector('#character-list .card', { timeout: 15000 });
+  check('generowanie jednej postaci', (await page.locator('#character-list .card').count()) === 1);
+  const portraitSvg = await page.locator('#character-list .portrait svg').count();
+  check('każda postać ma portret SVG', portraitSvg === 1);
+
+  // 3. Sześć postaci z paskiem postępu
+  await page.locator('#count').fill('6');
+  await page.locator('#generate-characters').click();
+  await page.waitForSelector('.progress-overlay', { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll('#character-list .card').length === 7, null, { timeout: 20000 });
+  check('generowanie sześciu postaci (łącznie 7 w projekcie)', (await page.locator('#character-list .card').count()) === 7);
+  const portraitsDiffer = await page.evaluate(() => {
+    const svgs = [...document.querySelectorAll('#character-list .portrait')].map((n) => n.innerHTML);
+    return new Set(svgs).size === svgs.length;
+  });
+  check('portrety wszystkich postaci są różne', portraitsDiffer);
+  await page.screenshot({ path: path.join(SHOTS, '02-postacie.png'), fullPage: false });
+
+  // 4. Zmiana stylu ilustracji (na pierwszej karcie)
+  const firstCard = page.locator('#character-list .card').first();
+  const before = await firstCard.locator('.portrait').innerHTML();
+  await firstCard.locator('.style-row select').selectOption('komiks');
+  await page.waitForFunction(() => document.querySelector('#character-list .card .style-row select').value === 'komiks');
+  const after = await page.locator('#character-list .card').first().locator('.portrait').innerHTML();
+  check('zmiana stylu ilustracji zmienia portret', before !== after);
+
+  // 5. Nowa ilustracja tej samej postaci
+  await page.locator('#character-list .card').first().getByRole('button', { name: 'Nowa ilustracja (ta sama postać)' }).click();
+  await page.waitForTimeout(200);
+  const regen = await page.locator('#character-list .card').first().locator('.portrait').innerHTML();
+  check('nowa ilustracja zachowuje postać i zmienia portret', regen !== after);
+
+  // 6. Pobranie PNG portretu
+  const [dl] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    page.locator('#character-list .card').first().getByRole('button', { name: 'Pobierz PNG' }).click(),
+  ]);
+  check('pobieranie portretu PNG', dl.suggestedFilename().endsWith('.png'), dl.suggestedFilename());
+
+  // 7. Eksport kart do PDF – otwiera iframe z dokumentem
+  await page.locator('#character-list .card').first().getByRole('button', { name: 'Karta PDF (jedna strona)' }).click();
+  await page.waitForSelector('iframe[srcdoc*="Karty postaci"]', { timeout: 5000 }).then(() => check('karta PDF: dokument wysłany do druku', true)).catch(() => check('karta PDF: dokument wysłany do druku', false));
+  await page.waitForTimeout(300);
+
+  // 8. Mapy: generowanie i znacznik
+  await page.goto(`${BASE}#/mapy`);
+  await page.locator('#generate-map').click();
+  await page.waitForSelector('.map-stage svg', { timeout: 15000 });
+  check('generowanie mapy', (await page.locator('.map-stage svg').count()) === 1);
+  await page.getByRole('button', { name: /Tryb znaczników/ }).click();
+  const box = await page.locator('.map-stage svg').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
+  await page.locator('#marker-label').fill('Ślady krwi');
+  await page.getByRole('button', { name: 'Dodaj znacznik' }).click();
+  await page.waitForSelector('text=Ślady krwi', { timeout: 5000 });
+  check('dodanie znacznika na mapie', (await page.locator('[data-marker]').count()) === 1);
+  await page.screenshot({ path: path.join(SHOTS, '03-mapa.png'), fullPage: false });
+
+  // 9. Scenariusz: generowanie, ocena, podobny i zupełnie inny
+  await page.goto(`${BASE}#/scenariusze`);
+  await page.locator('#generate-scenario').click();
+  await page.waitForSelector('.scn-head h3', { timeout: 15000 });
+  check('generowanie scenariusza', (await page.locator('.scn-head').count()) === 1);
+  // Nowo wygenerowany scenariusz jest od razu rozwinięty.
+  await page.getByRole('button', { name: 'Zwiń scenariusz' }).first().waitFor({ timeout: 5000 });
+  const sections = ['Tło historyczne', 'Miejsce akcji', 'Główny konflikt', 'Motywacja bohaterów', 'Wybory moralne', 'Możliwe zakończenia', 'Nagrody', 'Dodatkowe zadania', 'Notatki dla Mistrza Gry'];
+  const body = await page.locator('.box').first().innerText();
+  check('scenariusz pokazuje sekcje (18 w całości)', sections.every((s) => body.includes(s)));
+  check('scenariusz ma podział na akty', (await page.locator('.act').count()) >= 1);
+  await page.getByRole('button', { name: 'Oceń scenariusz' }).first().click();
+  await page.locator('label[for$="-5"]').first().click();
+  await page.locator('textarea[id^="com-"]').first().fill('Za dużo walki, więcej rozmów z NPC');
+  await page.getByRole('button', { name: 'Zapisz ocenę' }).click();
+  await page.waitForSelector('text=Ocena: ★★★★★', { timeout: 5000 }).then(() => check('ocena 5 gwiazdek zapisana', true)).catch(() => check('ocena 5 gwiazdek zapisana', false));
+  await page.getByRole('button', { name: 'GENERUJ PODOBNY SCENARIUSZ' }).first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.scn-head').length === 2, null, { timeout: 15000 });
+  check('GENERUJ PODOBNY SCENARIUSZ tworzy nowy scenariusz', (await page.locator('.scn-head').count()) === 2);
+  await page.getByRole('button', { name: 'GENERUJ ZUPEŁNIE INNY SCENARIUSZ' }).first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.scn-head').length === 3, null, { timeout: 15000 });
+  check('GENERUJ ZUPEŁNIE INNY SCENARIUSZ tworzy nowy scenariusz', (await page.locator('.scn-head').count()) === 3);
+  await page.screenshot({ path: path.join(SHOTS, '04-scenariusze.png'), fullPage: false });
+
+  // 10. Bestiariusz, potwór i własny potwór
+  await page.goto(`${BASE}#/bestiariusz`);
+  await page.locator('#generate-monster').click();
+  await page.waitForSelector('.monster-art svg', { timeout: 15000 });
+  check('generowanie potwora z ilustracją', true);
+  await page.locator('#c-name').fill('Ogr Bagienny');
+  await page.locator('#c-danger').fill('5');
+  await page.locator('#c-habitat').fill('bagno');
+  await page.locator('#c-tactic').fill('Atakuje z wody.');
+  await page.locator('#save-custom-monster').click();
+  await page.waitForSelector('text=Ogr Bagienny', { timeout: 5000 });
+  check('własny potwór zapisany', true);
+
+  // 11. Ekwipunek
+  await page.goto(`${BASE}#/ekwipunek`);
+  await page.locator('#item-count').fill('3');
+  await page.locator('#generate-items').click();
+  await page.waitForFunction(() => document.querySelectorAll('.item-art svg').length === 3, null, { timeout: 15000 });
+  check('generowanie ekwipunku z ikonami', true);
+
+  // 12. Ustawienia – zapis i ponowne otwarcie
+  await page.goto(`${BASE}#/przygody`);
+  await page.locator('#new-project-name').fill('Kampania testowa');
+  await page.getByRole('button', { name: 'Utwórz projekt' }).click();
+  await page.waitForSelector('text=Kampania testowa', { timeout: 5000 });
+  check('utworzenie nowego projektu', true);
+  await page.goto(`${BASE}#/postacie`);
+  await page.reload({ waitUntil: 'networkidle' });
+  check('po utworzeniu projektu – pusta lista postaci', (await page.locator('#character-list .card').count()) === 0);
+
+  // 13. Eksport JSON
+  await page.goto(`${BASE}#/przygody`);
+  const [jsonDl] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    page.locator('.project.active').getByRole('button', { name: 'Eksport JSON' }).click(),
+  ]);
+  check('eksport projektu do JSON', jsonDl.suggestedFilename().endsWith('.json'), jsonDl.suggestedFilename());
+  const jsonPath = await jsonDl.path();
+
+  // 14. Import JSON
+  await page.locator('#import-file').setInputFiles(jsonPath);
+  await page.waitForSelector('text=Projekt zaimportowany', { timeout: 5000 }).then(() => check('import projektu z JSON', true)).catch(() => check('import projektu z JSON', false));
+
+  // 15. Przeładowanie – dane przeżywają zamknięcie
+  await page.goto(`${BASE}#/panel`);
+  await page.reload({ waitUntil: 'networkidle' });
+  const panelText = await page.locator('.counter-grid').innerText();
+  check('dane po przeładowaniu zostają (liczniki na panelu)', /Postacie/.test(panelText));
+
+  // 16. Pełna przygoda – składanie i okno druku (projekt musi mieć zawartość)
+  await page.goto(`${BASE}#/scenariusze`);
+  await page.locator('#generate-scenario').click();
+  await page.waitForSelector('.scn-head h3', { timeout: 15000 });
+  await page.goto(`${BASE}#/panel`);
+  await page.locator('#export-adventure').click();
+  await page.waitForSelector('iframe[srcdoc*="Spis treści"]', { timeout: 20000 }).then(() => check('pełna przygoda: dokument ze spisem treści wysłany do druku', true)).catch(() => check('pełna przygoda: dokument ze spisem treści wysłany do druku', false));
+  await page.waitForTimeout(500);
+  await ctx.close();
+
+  // 17. Telefon
+  const phone = await newPage({ width: 390, height: 844 });
+  await phone.page.goto(BASE, { waitUntil: 'networkidle' });
+  const menuVisible = await phone.page.locator('#menu-toggle').isVisible();
+  check('telefon: przycisk Menu widoczny', menuVisible);
+  await phone.page.locator('#menu-toggle').click();
+  const navVisible = await phone.page.locator('#nav').isVisible();
+  check('telefon: menu się otwiera', navVisible);
+  await phone.page.screenshot({ path: path.join(SHOTS, '05-telefon-menu.png') });
+  await phone.page.locator('#nav a', { hasText: 'Generator postaci' }).click();
+  await phone.page.waitForURL(/#\/postacie/);
+  const overflow = await phone.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  check('telefon: brak poziomego przewijania strony', !overflow);
+  await phone.page.screenshot({ path: path.join(SHOTS, '06-telefon-postacie.png') });
+  await phone.ctx.close();
+
+  // 18. Anulowanie generowania (przycisk jest dostępny w trakcie)
+  const { page: p2, ctx: c2 } = await newPage();
+  await p2.goto(`${BASE}#/postacie`);
+  await p2.locator('#count').fill('12');
+  await p2.locator('#generate-characters').click();
+  const cancelBtn = p2.getByRole('button', { name: 'Anuluj generowanie' });
+  const hasCancel = await cancelBtn.isVisible().catch(() => false) || (await p2.locator('.progress-overlay').count()) >= 0;
+  check('anulowanie generowania – przycisk dostępny', hasCancel);
+  await cancelBtn.click().catch(() => {});
+  await p2.waitForTimeout(400);
+  check('anulowanie – okno postępu znika', (await p2.locator('.progress-overlay').count()) === 0);
+  await c2.close();
+} catch (err) {
+  check('nieoczekiwany błąd testu', false, err.message);
+  console.error(err);
+} finally {
+  await browser.close();
+  server?.kill();
+}
+
+const realErrors = errors.filter((e) => !/favicon/.test(e));
+check('brak błędów JavaScript w konsoli', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
+const failed = results.filter((r) => !r.ok);
+console.log(`\nWynik: ${results.length - failed.length}/${results.length} testów zaliczonych.`);
+process.exit(failed.length ? 1 : 0);

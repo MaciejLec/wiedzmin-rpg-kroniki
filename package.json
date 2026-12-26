@@ -1,0 +1,24 @@
+{
+  "name": "wiedzmin-rpg-kroniki",
+  "version": "1.0.0",
+  "description": "Wiedźmin RPG – Kroniki Kontynentu: generator przygód, postaci, map i kart dla Mistrza Gry.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test tests/",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "npm test && npm run build",
+    "publish": "node scripts/publish.mjs",
+    "test:e2e": "node tests/e2e/app.e2e.mjs"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^8.4.6"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
