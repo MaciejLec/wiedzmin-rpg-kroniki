@@ -102,6 +102,9 @@ try {
   await page.waitForSelector('.map-stage svg', { timeout: 15000 });
   check('generowanie mapy', (await page.locator('.map-stage svg').count()) === 1);
   await page.getByRole('button', { name: /Tryb znaczników/ }).click();
+  // Widok przebudowuje się po kliknięciu – czekamy na nowy stan, zanim weźmiemy pozycję mapy.
+  await page.getByRole('button', { name: 'Tryb znaczników: włączony' }).waitFor({ timeout: 10000 });
+  await page.waitForTimeout(150);
   const box = await page.locator('.map-stage svg').boundingBox();
   await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
   await page.locator('#marker-label').fill('Ślady krwi');
