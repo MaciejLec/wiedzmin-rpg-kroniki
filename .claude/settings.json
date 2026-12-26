@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && npm run --silent publish -- \"Automatyczna publikacja po sesji Claude Code\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}
