@@ -105,8 +105,10 @@ try {
   // Widok przebudowuje się po kliknięciu – czekamy na nowy stan, zanim weźmiemy pozycję mapy.
   await page.getByRole('button', { name: 'Tryb znaczników: włączony' }).waitFor({ timeout: 10000 });
   await page.waitForTimeout(150);
-  const box = await page.locator('.map-stage svg').boundingBox();
-  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
+  // Klikamy przez locator: Playwright sam przewija mapę w widok (współrzędne z boundingBox mogły wypaść poza ekran w CI).
+  const mapSvg = page.locator('.map-stage svg');
+  await mapSvg.scrollIntoViewIfNeeded();
+  await mapSvg.click({ position: { x: 300, y: 250 } });
   await page.locator('#marker-label').fill('Ślady krwi');
   await page.getByRole('button', { name: 'Dodaj znacznik' }).click();
   await page.waitForSelector('text=Ślady krwi', { timeout: 5000 });
