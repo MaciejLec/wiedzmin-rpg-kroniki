@@ -132,3 +132,66 @@ export function ideaExpansionPrompt(idea, kindLabel = 'pomysł') {
     ].join('\n'),
   };
 }
+
+const MONSTER_FORMS_AI = ['quadruped', 'humanoid', 'flying', 'serpent', 'aquatic', 'undead'];
+
+/** Prośba o jednego nowego potwora w formacie JSON (opcjonalna podpowiedź od MG). */
+export function monsterGenerationPrompt({ hint = '' } = {}) {
+  const h = clip(hint, 200);
+  return {
+    system: SYSTEM,
+    maxTokens: 900,
+    prompt: [
+      'Stwórz jednego nowego potwora do świata Wiedźmina dla Mistrza Gry.',
+      h ? `Podpowiedź od Mistrza Gry: ${h}.` : '',
+      'Zwróć WYŁĄCZNIE obiekt JSON (bez Markdownu i bez komentarzy) z polami:',
+      'name (nazwa, tekst), habitat (siedlisko), danger (liczba całkowita 1–10), description (2–3 zdania),',
+      'behaviour (zachowanie), tactic (taktyka walki), weaknesses (słabości), resistances (odporności),',
+      'attacks (tablica 2–4 ataków), rewards (tablica 1–2 nagród), form (jedno z: ' + MONSTER_FORMS_AI.join(', ') + ').',
+    ].filter(Boolean).join(' '),
+  };
+}
+
+/**
+ * Odczytuje potwora z odpowiedzi modelu i zwraca dane zgodne z createCustomMonster.
+ * Toleruje tekst i obramowanie wokół JSON; rzuca czytelny błąd, gdy pola są nie do uratowania.
+ */
+export function parseMonsterJson(text) {
+  const match = String(text ?? '').match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('Gemini nie zwrócił opisu potwora. Spróbuj ponownie.');
+  let o;
+  try {
+    o = JSON.parse(match[0]);
+  } catch {
+    throw new Error('Nie udało się odczytać opisu potwora. Spróbuj ponownie.');
+  }
+  const str = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const list = (v, n, max) => (Array.isArray(v) ? v : String(v ?? '').split(/\n|;/)).map((x) => str(x, max)).filter(Boolean).slice(0, n);
+  const name = str(o.name, 60);
+  if (name.length < 2) throw new Error('Gemini nie podał nazwy potwora. Spróbuj ponownie.');
+  const danger = Math.min(10, Math.max(1, Math.round(Number(o.danger) || 3)));
+  return {
+    name,
+    habitat: str(o.habitat, 80) || 'nieznane',
+    danger,
+    description: str(o.description, 400),
+    behaviour: str(o.behaviour, 300),
+    tactic: str(o.tactic, 300) || 'Atakuje, gdy ma przewagę.',
+    weaknesses: str(o.weaknesses, 160),
+    resistances: str(o.resistances, 160),
+    attacks: list(o.attacks, 4, 120).join('\n'),
+    rewards: list(o.rewards, 3, 100).join('\n'),
+    form: MONSTER_FORMS_AI.includes(o.form) ? o.form : 'quadruped',
+  };
+}
+
+/** Opis ilustracji potwora dla modelu obrazów. */
+export function monsterArtPrompt(m) {
+  return {
+    prompt: [
+      `Dark fantasy creature illustration of ${clip(m.name, 60)}, a ${clip(m.form || 'beast', 30)} creature`,
+      m.habitat ? `living in ${clip(m.habitat, 60)}` : '',
+      'painterly, dramatic lighting, dark misty background, full body, no text, no watermark, no border.',
+    ].filter(Boolean).join(', '),
+  };
+}

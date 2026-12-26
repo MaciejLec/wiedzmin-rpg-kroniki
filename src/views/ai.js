@@ -87,3 +87,20 @@ export function aiImageButton(ctx, label, request, { title, applyLabel = 'Zastos
     }
   }, 'ghost', { 'data-ai': 'true', title: 'Ilustracja AI (Gemini). Wymaga płatnego planu w Google AI Studio.' });
 }
+
+/**
+ * Uruchamia zapytanie tekstowe z oknem postępu i zwraca surowy tekst odpowiedzi
+ * (albo null, gdy AI nie jest skonfigurowane lub zapytanie się nie powiodło – wtedy użytkownik już dostał komunikat).
+ */
+export async function aiRunText(ctx, title, request) {
+  if (!aiReady()) {
+    toast('Najpierw skonfiguruj AI w Ustawieniach.', 'warn');
+    ctx.navigate('ustawienia');
+    return null;
+  }
+  const cfg = loadAiConfig();
+  return runTask(title, async (report, signal) => {
+    report(0, 1, 'Gemini tworzy propozycję…');
+    return generateText({ apiKey: cfg.apiKey, model: cfg.model, signal, ...request() });
+  });
+}

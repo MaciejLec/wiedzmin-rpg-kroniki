@@ -5,17 +5,22 @@ import { printHTML, nextFrame } from '../lib/browser-print.js';
 import { newSeed } from '../lib/rng.js';
 import { el, toast, field, select, button, confirmBox, emptyState, setContent } from '../ui/ui.js';
 import { sectionHead, card, downloadSVG } from './shared.js';
+import { aiImageButton, aiRunText } from './ai.js';
+import { monsterGenerationPrompt, parseMonsterJson, monsterArtPrompt } from '../lib/ai-prompts.js';
 import { aiButton } from './ai.js';
 import { monsterDescriptionPrompt } from '../lib/ai-prompts.js';
 
 const genForm = { base: 'losowy', mod: 'losowy' };
+let aiHint = '';
 const customForm = { name: '', danger: '3', habitat: '', behaviour: '', tactic: '', attacks: '', weaknesses: '', resistances: '', rewards: '', description: '', form: 'quadruped' };
 
 function monsterCard(m, ctx) {
   const svg = generateMonsterSVG(m);
+  const art = m.aiImage ? el('img', { src: m.aiImage, alt: `Ilustracja AI: ${m.name}`, className: 'monster-art' }) : svgNode(svg, 'monster-art');
+  const inProject = ctx.data('monsters').some((x) => x.id === m.id);
   const node = card(
     el('div', { className: 'monster-head' },
-      svgNode(svg, 'monster-art'),
+      art,
       el('div', {},
         el('h3', {}, m.name, ' ', el('span', { className: 'badge' }, m.custom ? 'własny' : `zagrożenie ${m.danger}`)),
         el('p', {}, m.description),
@@ -34,6 +39,11 @@ function monsterCard(m, ctx) {
       el('p', {}, el('b', {}, 'Nagrody: '), `${m.rewards.korony} koron, ${m.rewards.doswiadczenie} PD`, m.rewards.skladniki?.length ? `, ${m.rewards.skladniki.join(', ')}` : '')),
     el('div', { className: 'actions' },
       button('Pobierz ilustrację PNG', () => downloadSVG(svg, m.name, 3, '#14100d')),
+      inProject ? aiImageButton(ctx, 'Ilustracja AI (Gemini/Cloudflare)', () => monsterArtPrompt(m), {
+        title: 'Ilustracja bestii (AI)', applyLabel: 'Ustaw ilustrację',
+        onApply: (dataUrl) => { ctx.store.patch('monsters', m.id, { aiImage: dataUrl }); toast('Ilustracja AI ustawiona.', 'success'); ctx.rerender(); },
+      }) : null,
+      m.aiImage && inProject ? button('Usuń ilustrację AI', () => { ctx.store.patch('monsters', m.id, { aiImage: null }); toast('Ilustracja usunięta.', 'success'); ctx.rerender(); }, 'ghost') : null,
       m.id && ctx.data('monsters').some((x) => x.id === m.id) ? aiButton(ctx, 'Opisz potwora (AI)', () => monsterDescriptionPrompt(m), {
         title: 'Opis potwora', applyLabel: 'Zastąp opis',
         onApply: (text) => { ctx.store.patch('monsters', m.id, { description: text }); toast('Opis zapisany.', 'success'); ctx.rerender(); },
@@ -54,11 +64,26 @@ function svgNode(svg, className) {
 
 async function exportMonster(m, ctx) {
   const color = ctx.store.get().settings.printColor !== false;
-  const html = `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>${m.name}</title><style>${PRINT_BASE}</style></head><body class="${color ? 'color' : 'bw'}"><div class="chapter">${monsterBlock(m, generateMonsterSVG(m))}</div></body></html>`;
+  const art = m.aiImage ? `<img src="${m.aiImage}" alt="">` : generateMonsterSVG(m);
+  const html = `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>${m.name}</title><style>${PRINT_BASE}</style></head><body class="${color ? 'color' : 'bw'}"><div class="chapter">${monsterBlock(m, art)}</div></body></html>`;
   try { await printHTML(html); } catch (err) { if (err.name !== 'AbortError') toast(err.message, 'error'); }
 }
 
-const PRINT_BASE = `@page{size:A4;margin:15mm} body{font-family:Georgia,serif;font-size:10.5pt;color:#1c1410} .chapter{width:180mm} .box{border:1pt solid #b38a2e;padding:3mm} .thumb{width:50mm;height:50mm;border:1pt solid #7a1b14} .thumb svg{width:100%;height:100%} h3{color:#7a1b14;margin:0 0 2mm} p{margin:0 0 2mm}`;
+const PRINT_BASE = `@page{size:A4;margin:15mm} body{font-family:Georgia,serif;font-size:10.5pt;color:#1c1410} .chapter{width:180mm} .box{border:1pt solid #b38a2e;padding:3mm} .thumb{width:50mm;height:50mm;border:1pt solid #7a1b14} .thumb svg,.thumb img{width:100%;height:100%} h3{color:#7a1b14;margin:0 0 2mm} p{margin:0 0 2mm}`;
+
+/** Bestia z AI: tekst (JSON) zamieniany na potwora z projektu; ilustrację dodaje się osobnym przyciskiem. */
+async function generateAiMonster(ctx) {
+  const text = await aiRunText(ctx, 'Generowanie bestii (AI)', () => monsterGenerationPrompt({ hint: aiHint }));
+  if (text == null) return;
+  try {
+    const monster = createCustomMonster(parseMonsterJson(text));
+    ctx.store.add('monsters', monster);
+    toast(`Dodano bestię: ${monster.name}. Możesz od razu wygenerować jej ilustrację AI.`, 'success');
+    ctx.rerender();
+  } catch (err) {
+    toast(err.message || 'Nie udało się przygotować bestii.', 'error');
+  }
+}
 
 async function generateMonsterAction(ctx) {
   const monster = await ctx.runTask('Generowanie potwora', async (report, signal) => {
@@ -138,7 +163,10 @@ export function renderBestiary(root, ctx) {
     sectionHead('Bestiariusz', 'Potwory z folkloru Wiedźmina: generator, katalog i własne stworzenia. Każdy potwór ma ilustrację, statystyki, słabości, taktykę i nagrody.'),
     card(el('h3', {}, 'Generator potworów'),
       el('div', { className: 'form-grid' }, field('Gatunek', baseSel), field('Modyfikator', modSel)),
-      el('div', { className: 'actions' }, button('GENERUJ POTWORA', () => generateMonsterAction(ctx), 'primary', { id: 'generate-monster' }))),
+      el('div', { className: 'actions' }, button('GENERUJ POTWORA', () => generateMonsterAction(ctx), 'primary', { id: 'generate-monster' })),
+      el('div', { className: 'ai-block' },
+        field('Podpowiedź dla AI (opcjonalnie)', el('input', { type: 'text', id: 'mon-ai-hint', maxlength: 200, placeholder: 'np. wielki pająk w bagnach, który zwabia dzieci', value: aiHint, oninput: (e) => { aiHint = e.target.value; } })),
+        el('div', { className: 'actions' }, button('Wygeneruj bestię (AI)', () => generateAiMonster(ctx), 'gold', { id: 'generate-monster-ai' })))),
     customCard,
     el('h3', { className: 'section-title' }, `Potwory w projekcie (${monsters.length})`),
     monsters.length ? el('div', { className: 'stack' }, monsters.slice().reverse().map((m) => monsterCard(m, ctx))) : emptyState('Brak potworów w projekcie. Wygeneruj albo stwórz własnego.'),

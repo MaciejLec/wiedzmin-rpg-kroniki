@@ -237,6 +237,10 @@ try {
     const headers = route.request().headers();
     if (headers['x-goog-api-key']) sentKey = true;
     const body = route.request().postData() || '';
+    if (route.request().url().endsWith('/api/gemini') && body.includes('WYŁĄCZNIE obiekt JSON')) {
+      const monster = { name: 'Testowy Pełzacz', habitat: 'bagna', danger: 5, description: 'Opis testowy.', behaviour: 'Czeka w mule.', tactic: 'Zaskakuje.', weaknesses: 'ogień', resistances: 'brak', attacks: ['Ugryzienie 2k6'], rewards: ['Łuska'], form: 'serpent' };
+      return route.fulfill({ json: { candidates: [{ content: { parts: [{ text: '```json\n' + JSON.stringify(monster) + '\n```' }] } }] } });
+    }
     if (route.request().url().endsWith('/api/image')) {
       return route.fulfill({ json: { image: `data:image/png;base64,${TINY_PNG}` } });
     }
@@ -293,6 +297,19 @@ try {
   await ai.locator('[data-idea-kind="npc"] [data-save-idea]').first().click();
   await ai.waitForTimeout(300);
   check('pomysły: NPC zapisany w projekcie (lista NPC)', (await ai.locator('text=/NPC w projekcie/').count()) >= 1);
+
+  // 19d. Bestiariusz z AI: tekst bestii (JSON) i ilustracja
+  await ai.goto(`${BASE}#/bestiariusz`);
+  await ai.locator('#mon-ai-hint').fill('pełzacz w bagnach');
+  await ai.locator('#generate-monster-ai').click();
+  await ai.waitForSelector('text=Testowy Pełzacz', { timeout: 15000 });
+  check('bestiariusz: bestia z AI dodana do projektu', (await ai.locator('article.card h3').filter({ hasText: 'Testowy Pełzacz' }).count()) >= 1);
+  const beastCard = ai.locator('article.card').filter({ hasText: 'Testowy Pełzacz' }).first();
+  await beastCard.getByRole('button', { name: 'Ilustracja AI (Gemini/Cloudflare)' }).click();
+  await ai.waitForSelector('.modal .ai-preview', { timeout: 10000 });
+  await ai.getByRole('button', { name: 'Ustaw ilustrację' }).click();
+  await ai.waitForTimeout(400);
+  check('bestiariusz: ilustracja AI zapisana przy bestii', (await ai.locator('article.card').filter({ hasText: 'Testowy Pełzacz' }).first().locator('img.monster-art').count()) === 1);
 
   // 20. Ekwipunek: własny przedmiot dodany formularzem, każdy wygenerowany ma własną ikonę
   await ai.goto(`${BASE}#/ekwipunek`);

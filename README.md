@@ -31,6 +31,7 @@ Przyciski AI:
 - **Scenariusze:** „Wzbogać scenariusz (AI)” – wstęp, zwroty akcji i głosy NPC trafiają do notatek projektu.
 - **Bestiariusz:** „Opisz potwora (AI)” – dla potworów z projektu.
 - **Mapy:** „Wymyśl nazwy lokacji (AI)” – nazwy wstawiane do lokacji.
+- **Bestiariusz:** „Wygeneruj bestię (AI)” – nowy potwór w formacie JSON (opcjonalna podpowiedź), zapisywany w projekcie; „Ilustracja AI” przy potworze z projektu.
 
 Zasady:
 - Zapytanie wysyłane jest dopiero po kliknięciu. Wysyłany jest tylko fragment potrzebny do danej funkcji, nie cały projekt.
