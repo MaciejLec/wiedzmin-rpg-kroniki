@@ -274,6 +274,26 @@ try {
   check('AI: ilustracja postaci ustawiona jako portret', portraitIsAi === 1);
   await ai.getByRole('button', { name: 'Karty rozbudowane – osobny PDF dla każdej postaci' }).click();
   await ai.waitForSelector('iframe[srcdoc*="Karta postaci –"]', { timeout: 15000 }).then(() => check('PDF: osobna karta rozbudowana wysłana do druku z nazwą postaci', true)).catch(() => check('PDF: osobna karta rozbudowana wysłana do druku z nazwą postaci', false));
+  // 19c. Generator pomysłów: generowanie, zapis, status, zapis NPC
+  await ai.goto(`${BASE}#/scenariusze`);
+  await ai.locator('#ideas-mode').selectOption('zwrot');
+  await ai.locator('#ideas-count').fill('3');
+  await ai.locator('#generate-ideas').click();
+  await ai.waitForSelector('[data-idea-kind="zwrot"]', { timeout: 5000 });
+  check('pomysły: wygenerowano 3 zwroty akcji', (await ai.locator('[data-idea-kind="zwrot"]').count()) === 3);
+  await ai.locator('[data-save-idea="0"]').click();
+  await ai.waitForTimeout(300);
+  check('pomysły: zapisany w projekcie', (await ai.locator('[data-project-idea]').count()) === 1);
+  await ai.locator('[data-project-idea] [data-status="uzyty"]').first().click();
+  await ai.waitForTimeout(300);
+  check('pomysły: status „Użyty” zapisany', (await ai.locator('[data-project-idea] .status-uzyty').count()) === 1);
+  await ai.locator('#ideas-mode').selectOption('npc');
+  await ai.locator('#generate-ideas').click();
+  await ai.waitForSelector('[data-idea-kind="npc"]', { timeout: 5000 });
+  await ai.locator('[data-idea-kind="npc"] [data-save-idea]').first().click();
+  await ai.waitForTimeout(300);
+  check('pomysły: NPC zapisany w projekcie (lista NPC)', (await ai.locator('text=/NPC w projekcie/').count()) >= 1);
+
   // 20. Ekwipunek: własny przedmiot dodany formularzem, każdy wygenerowany ma własną ikonę
   await ai.goto(`${BASE}#/ekwipunek`);
   await ai.locator('#own-name').fill('Ostrze Testowe');

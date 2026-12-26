@@ -4,7 +4,7 @@ import { newSeed } from './rng.js';
 
 export const STORAGE_KEY = 'wiedzmin-rpg-kroniki:v1';
 export const EXPORT_FORMAT = 'wiedzmin-rpg-kroniki';
-export const COLLECTIONS = ['characters', 'maps', 'scenarios', 'npcs', 'monsters', 'items'];
+export const COLLECTIONS = ['characters', 'maps', 'scenarios', 'npcs', 'monsters', 'items', 'ideas'];
 
 export const DEFAULT_SETTINGS = {
   portraitStyle: 'szkic',
@@ -34,7 +34,8 @@ export function emptyState() {
 export function isValidState(state) {
   if (!state || typeof state !== 'object') return false;
   if (!state.projects || typeof state.projects !== 'object') return false;
-  return Object.values(state.projects).every((p) => p && typeof p.id === 'string' && p.data && COLLECTIONS.every((c) => Array.isArray(p.data[c])));
+  // Brakujące kolekcje (np. nowa „ideas” w starym zapisie) są uzupełniane w normalizeState, nie odrzucają projektu.
+  return Object.values(state.projects).every((p) => p && typeof p.id === 'string' && p.data && typeof p.data === 'object' && COLLECTIONS.every((c) => p.data[c] === undefined || Array.isArray(p.data[c])));
 }
 
 export function normalizeState(raw) {

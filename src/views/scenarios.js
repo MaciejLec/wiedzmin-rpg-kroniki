@@ -1,3 +1,4 @@
+import { ideasSection } from './ideas.js';
 import { aiButton } from './ai.js';
 import { scenarioExpansionPrompt } from '../lib/ai-prompts.js';
 import {
@@ -208,6 +209,7 @@ export function renderScenarios(root, ctx) {
     el('h3', { className: 'section-title' }, `Scenariusze w projekcie (${list.length})`),
     list.length ? el('div', { className: 'stack' }, list.slice().reverse().map((s) => scenarioCard(s, ctx))) : emptyState('Brak scenariuszy. Wygeneruj pierwszy powyżej.'),
     npcCard(ctx),
+    ideasSection(ctx),
   );
   return undefined;
 }

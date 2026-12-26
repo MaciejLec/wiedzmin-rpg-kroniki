@@ -118,3 +118,17 @@ export function mapArtPrompt(map) {
     ].filter(Boolean).join(' '),
   };
 }
+
+/** Rozwinięcie pomysłu (zwrotu, miejsca, NPC itd.) w 3–5 zdań dla Mistrza Gry. */
+export function ideaExpansionPrompt(idea, kindLabel = 'pomysł') {
+  return {
+    system: SYSTEM,
+    maxTokens: 500,
+    prompt: [
+      `Rozwiń poniższy pomysł (${clip(kindLabel, 40)}) dla Mistrza Gry w 3–5 zdaniach.`,
+      'Napisz: co się dzieje, kto jest w to zamieszany i jaki wybór stoi przed drużyną.',
+      '',
+      clip(idea.title ? `${idea.title}. ${idea.text}` : idea.text, 900),
+    ].join('\n'),
+  };
+}

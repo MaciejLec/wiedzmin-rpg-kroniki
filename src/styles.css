@@ -328,6 +328,16 @@ input[type="file"] { padding: 6px; }
 .map-art img { display: block; width: 100%; height: auto; border-radius: 4px; }
 .map-art figcaption { margin-top: 8px; }
 
+.idea-card { border: 1px solid rgba(139,30,30,0.35); border-radius: 8px; padding: 12px; margin: 10px 0; background: #fbf5e4; }
+.idea-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.idea-head h4 { margin: 0; font-size: 1rem; }
+.idea-card p { margin: 6px 0; white-space: pre-line; }
+.idea-expansion { margin-top: 8px; padding: 8px; border-left: 3px solid var(--gold); background: rgba(201,162,74,0.12); white-space: pre-wrap; }
+.idea-batch { margin-top: 12px; }
+.status-nowy { border-color: var(--gold); }
+.status-uzyty { border-color: #5fb36a; }
+.status-odrzucony { border-color: #9a9a9a; text-decoration: line-through; }
+
 @media print {
   .site-header, .nav, .toasts, .site-footer, .actions { display: none !important; }
   .layout { display: block; }

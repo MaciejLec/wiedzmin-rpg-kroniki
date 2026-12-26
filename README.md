@@ -14,6 +14,7 @@ Działa w przeglądarce, bez instalacji, bez kont i bez płatnych API.
 | Generator postaci | 1–12 postaci; rasa, profesja, doświadczenie, charakter; statystyki, historia, ekwipunek; portret SVG; 9 stylów + styl własny; nowa ilustracja bez zmiany postaci; własny portret (wgranie pliku); PNG; karta PDF (jedna strona / rozbudowana / wszystkie w jednym PDF) |
 | Generator map | 12 typów (świat … pole bitwy), wielkość, szczegółowość 1–3, 5 stylów, siatka RPG, nazwy, punkty zainteresowania; edycja nazw; znaczniki dodawane kliknięciem i usuwane; PDF i PNG; mapa powiązana ze scenariuszem |
 | Generator scenariuszy | 1–10 graczy, 5 długości, 9 rodzajów, 4 poziomy trudności, 6 klimatów, 7 lokalizacji (+ „Inna”); 18 wymaganych sekcji; akty z opisem, dialogiem NPC, działaniami, testami, konsekwencjami sukcesu i porażki; oceny (gwiazdki, 6 kategorii, komentarz); GENERUJ PODOBNY / GENERUJ ZUPEŁNIE INNY; PDF |
+| Generator pomysłów (w „Generator scenariuszy”) | Zwroty akcji, haczyki, miejsca i legendy, wydarzenia, NPC z osobowością (zapis do NPC projektu), zestawy do sesji (otwarcie, konflikt, zakończenie); lista pomysłów w projekcie ze statusami Nowy/Użyty/Odrzucony, rozwijanie przez AI i kopiowanie |
 | Bestiariusz | Generator potworów z katalogu (16 gatunków, modyfikatory), własne potwory, ilustracja SVG każdego potwora |
 | Ekwipunek | Miecze, topory, kusze, pancerze, mikstury, artefakty, przedmioty magiczne; 5 poziomów rzadkości; ikona SVG |
 | Moje przygody | Wiele projektów: tworzenie, kopiowanie, zmiana nazwy, usuwanie, eksport i import JSON, notatki |
